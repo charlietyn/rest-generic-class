@@ -6,6 +6,10 @@
 [![Laravel](https://img.shields.io/badge/Laravel-12.x%20%7C%2013.x-FF2D20?style=flat-square&logo=laravel)](https://laravel.com)
 [![License](https://img.shields.io/packagist/l/ronu/rest-generic-class.svg?style=flat-square)](LICENSE.md)
 
+## v3.2.0 — Relations inside `and` / `or` lists
+
+An `oper` list now takes, besides condition strings, **groups** (`{"and": [...]}` / `{"or": [...]}`), **relation nodes** (`{"user": {"or": ["email|ilike|%x%"]}}`: `whereHas` in an `and` list, `orWhereHas` in an `or` list) and the **dot form** `"user.email|ilike|%x%"` on an allowed relation. A global search can now OR own columns with relation columns: `{"or": ["action|ilike|%login%", "user.email|ilike|%login%"]}`. Both forms were a 400 before; the same protections apply (allowed relations, hidden/unknown columns of the related model, `max_depth`, `max_conditions`, soft deletes). **Unchanged:** a relation written as a key next to the list (`{"or": [...], "user": {...}}`) is still AND-ed with it. **Stricter:** every condition string of a nested group now counts for `filtering.max_conditions` (a nested group counted as one). See [lists that mix columns and relations](documentacion/doc-en/03-usage/00-basic-usage.md#and--or-lists-that-mix-columns-and-relations-v320).
+
 ## v3.1.1 — Bulk endpoints read the validated key
 
 The bulk endpoints (bulk create, `bulk-update`, `delete-by-id`, restore, force-delete) accept the records under `Str::snake(MODEL)` (`appointment_types`, the key the generated validation rules name) as well as `strtolower(MODEL)` (`appointmenttypes`). Before, an entity with a compound name skipped validation or lost its records. A `bulk-update` without that key, with a non-list value or with a record without its primary key is now a 400 instead of a 500.

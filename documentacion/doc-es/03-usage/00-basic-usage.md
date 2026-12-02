@@ -21,6 +21,48 @@ GET /api/v1/products?select=["id","name"]&relations=["category:id,name"]
 }
 ```
 
+### Listas `and` / `or` que mezclan columnas y relaciones (v3.2.0)
+
+Cada elemento de una lista `and` / `or` es uno de:
+
+| Elemento | Ejemplo | Se aplica como |
+| --- | --- | --- |
+| Condición en texto | `"action\|ilike\|%login%"` | `where` / `orWhere` sobre la columna del modelo |
+| Notación de punto sobre una relación permitida | `"user.email\|ilike\|%login%"`, `"user.role.name\|=\|admin"` | atajo de `{"user": {"and": ["email\|ilike\|%login%"]}}` |
+| Nodo de relación | `{"user": {"or": ["email\|ilike\|%login%"]}}` | `whereHas` en una lista `and`, `orWhereHas` en una lista `or` |
+| Grupo | `{"and": ["a\|=\|1", "b\|=\|2"]}`, `{"or": [...]}` | un grupo entre paréntesis unido con el booleano de la lista |
+
+Dentro de un nodo de relación rige el mismo significado que en el nivel superior: sus claves se unen con Y.
+Cualquier otra cosa en una lista (un número, una lista anidada…) es un 400 que indica las formas admitidas.
+
+Un buscador global que pagina en el servidor encuentra una fila por cualquiera de sus campos, también los
+de sus relaciones. Con 11 registros del sistema (4 `http.admin.auth.login`, 4 `auth.login`,
+3 `http.admin.auth.logout`, todos de un usuario cuyo email contiene `admi` y ninguno `login`), una búsqueda
+de «login»:
+
+| | `oper` | Filas |
+| --- | --- | --- |
+| A | `{"or": ["action\|ilike\|%login%", "ip_address\|ilike\|%login%"]}` | 8 |
+| B | `{"user": {"or": ["email\|ilike\|%admi%"]}}` | 11 |
+| C | `{"or": ["action\|ilike\|%login%", "ip_address\|ilike\|%login%"], "user": {"or": ["email\|ilike\|%login%"]}}` | **0**: lista Y relación (ver abajo) |
+| D | `{"or": ["action\|ilike\|%login%", {"user": {"or": ["email\|ilike\|%login%"]}}]}` | 8 (400 antes de 3.2) |
+| E | `{"or": ["action\|ilike\|%login%", "user.email\|ilike\|%login%"]}` | 8 (400 antes de 3.2) |
+| E | `{"or": ["action\|ilike\|%admi%", "user.email\|ilike\|%admi%"]}` | 11: los encuentra por el email |
+
+D y E generan `(action ilike ? or exists (select … from users where … and (email ilike ?) and deleted_at is null))`.
+
+> **La forma C sigue significando Y.** Una relación escrita como clave junto a `and`/`or`
+> (`{"or": [...], "user": {...}}`) se une a la lista con Y, igual que antes de 3.2. Para unir una relación
+> con columnas mediante O, ponla **dentro** de la lista (D o E).
+
+Dentro de una lista rigen las mismas protecciones: solo relaciones de `RELATIONS` / `getRestRelations()`
+(cada salto de `user.role`), las columnas ocultas o inexistentes del modelo relacionado son un 400, cada
+salto de relación y cada grupo cuentan para `filtering.max_depth`, y cada condición en texto, a cualquier
+profundidad, cuenta para `filtering.max_conditions`. La notación de punto solo es una relación si su primer
+segmento es una relación permitida: `nousuario.email` mantiene el 400
+`Column 'nousuario.email' does not exist on …`, y `system_logs.action` (la tabla del propio modelo) sigue
+siendo una columna propia.
+
 ### Filtros de igualdad heredados
 
 ```json
