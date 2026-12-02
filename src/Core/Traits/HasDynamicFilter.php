@@ -6,6 +6,7 @@
 namespace Ronu\RestGenericClass\Core\Traits;
 
 use Ronu\RestGenericClass\Core\Services\Support\ColumnGuard;
+use Ronu\RestGenericClass\Core\Services\Support\OperFilterPipeline;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -61,15 +62,24 @@ trait HasDynamicFilter
      * relation filter: `{"oper": {"devices": {"and": ["id|>|0"]}}}`.
      *
      * The value can be a single value, or an array of values.
+     *
+     * Since 3.2 an `and` / `or` list also takes, besides condition strings:
+     * - groups `{"and": [...]}` / `{"or": [...]}`, joined to the list with the list's boolean;
+     * - relation nodes `{"user": {"or": ["email|ilike|%x%"]}}`: whereHas in an `and` list,
+     *   orWhereHas in an `or` list;
+     * - the dot form `user.email|ilike|%x%`, short for `{"user": {"and": ["email|ilike|%x%"]}}`
+     *   when `user` is a relation the model allows (otherwise the column 400 stays).
+     * Relation nodes need the oper pipeline (`$pipeline`), which validates the relation and applies it.
      * @param Builder $query
      * @param array $params
      * @param string $condition
      * @param mixed $model Model instance or class for determining table name
      * @param int $depth Nesting level of $params: the root of oper is 1, each relation hop and each
      *                   nested and/or group adds one (filtering.max_depth, as in the NestJS libraries)
+     * @param OperFilterPipeline|null $pipeline Applies relation nodes found inside a list (3.2)
      * @return Builder
      */
-    private function applyFilters($query, $params, $condition = "and", $model = null, int $depth = 1): Builder
+    private function applyFilters($query, $params, $condition = "and", $model = null, int $depth = 1, ?OperFilterPipeline $pipeline = null): Builder
     {
         if (is_string($params)) {
             $params = json_decode($params, true);
@@ -97,7 +107,7 @@ trait HasDynamicFilter
                 throw new HttpException(400, "Unsupported logical key '$logic'. Only 'and' and 'or' are allowed.");
             }
 
-            $query->{$condition === 'or' ? 'orWhere' : 'where'}(function ($subQuery) use ($conditions, $logic, $tableName, $filterModel, $driver, $depth) {
+            $query->{$condition === 'or' ? 'orWhere' : 'where'}(function ($subQuery) use ($conditions, $logic, $tableName, $filterModel, $driver, $depth, $pipeline) {
                 $laravelOperators = [
                     '=', '!=', '<>', '<', '>', '<=', '>=',
                     'like', 'not like', 'ilike', 'ilikeu', 'not ilike',
@@ -111,10 +121,31 @@ trait HasDynamicFilter
                 if (is_array($conditions)) {
                     if (array_is_list($conditions)) {
                         foreach ($conditions as $conditionString) {
+                            if (is_array($conditionString) && $conditionString !== [] && !array_is_list($conditionString)) {
+                                // A group or a relation node inside the list (3.2).
+                                $this->applyListNode($subQuery, $conditionString, $logic, $filterModel, $depth, $pipeline);
+                                continue;
+                            }
+
                             [$field, $operator, $value] = $this->parseConditionString($conditionString);
 
                             if (!in_array($operator, $laravelOperators)) {
                                 throw new HttpException(400, "The $operator value is not a valid operator.");
+                            }
+
+                            // `user.email|ilike|%x%`: a condition on an allowed relation (3.2).
+                            $relationField = $pipeline?->relationField($field, $filterModel);
+                            if ($relationField !== null) {
+                                [$relationPath, $relationColumn] = $relationField;
+                                $pipeline->applyListRelation(
+                                    $subQuery,
+                                    $relationPath,
+                                    ['and' => ["{$relationColumn}|{$operator}|{$value}"]],
+                                    $logic,
+                                    $filterModel,
+                                    $depth
+                                );
+                                continue;
                             }
 
                             if ($filterModel) {
@@ -145,13 +176,63 @@ trait HasDynamicFilter
                         }
                     } else {
                         // Recursive call for nested conditions
-                        $this->applyFilters($subQuery, $conditions, $logic, $filterModel, $depth + 1);
+                        $this->applyFilters($subQuery, $conditions, $logic, $filterModel, $depth + 1, $pipeline);
                     }
                 }
             });
         }
 
         return $query;
+    }
+
+    /**
+     * One object element of an `and` / `or` list, joined with the list's boolean (`$logic`):
+     * - only `and` / `or` keys: a nested group;
+     * - a single relation key: whereHas / orWhereHas on that relation;
+     * - several keys mixed: a parenthesised group whose keys are AND-ed, like the top level of oper.
+     */
+    private function applyListNode(Builder $query, array $node, string $logic, $model, int $depth, ?OperFilterPipeline $pipeline): void
+    {
+        $relationKeys = array_values(array_filter(
+            array_keys($node),
+            fn ($key) => !in_array($key, ['and', 'or'], true)
+        ));
+
+        if ($relationKeys === []) {
+            foreach ($node as $key => $value) {
+                if (!is_array($value)) {
+                    throw new HttpException(400, "Logical operator '{$key}' must have array value.");
+                }
+            }
+            $this->applyFilters($query, $node, $logic, $model, $depth + 1, $pipeline);
+            return;
+        }
+
+        if ($pipeline === null) {
+            throw new HttpException(
+                400,
+                "Invalid condition format: relation filters (" . implode(', ', $relationKeys) . ") are not supported inside this list."
+            );
+        }
+
+        if (count($node) === 1) {
+            $relation = $relationKeys[0];
+            $pipeline->applyListRelation($query, (string) $relation, $node[$relation], $logic, $model, $depth);
+            return;
+        }
+
+        $query->{$logic === 'or' ? 'orWhere' : 'where'}(function ($group) use ($node, $model, $depth, $pipeline) {
+            foreach ($node as $key => $value) {
+                if (in_array($key, ['and', 'or'], true)) {
+                    if (!is_array($value)) {
+                        throw new HttpException(400, "Logical operator '{$key}' must have array value.");
+                    }
+                    $this->applyFilters($group, [$key => $value], 'and', $model, $depth + 1, $pipeline);
+                } else {
+                    $pipeline->applyListRelation($group, (string) $key, $value, 'and', $model, $depth + 1);
+                }
+            }
+        });
     }
 
     private function getFilterMaxDepth(): int
@@ -297,9 +378,10 @@ trait HasDynamicFilter
                 400,
                 "Invalid condition format: expected a string like 'field|operator|value', " .
                 "but received {$type}" . ($type === 'array' ? " ({$example})" : "") . ". " .
-                "Ensure 'oper' is an array of strings, e.g.: " .
-                '{"oper": {"and": ["category_id|=|1", "status|=|active"]}} or ' .
-                '{"oper": ["category_id|=|1"]}.'
+                "An item of an 'and'/'or' list is a condition string ('status|=|active', or " .
+                "'relation.field|operator|value' on an allowed relation), a group " .
+                '({"or": ["a|=|1", "b|=|2"]}) or a relation node ({"user": {"and": ["email|ilike|%x%"]}}), e.g.: ' .
+                '{"oper": {"or": ["action|ilike|%login%", {"user": {"or": ["email|ilike|%login%"]}}]}}.'
             );
         }
 

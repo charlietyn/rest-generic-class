@@ -131,7 +131,7 @@ class BaseService
     {
         return new OperFilterPipeline(
             $this->relationResolver(),
-            fn (Builder $query, array $params, string $condition, $modelClass, int $depth = 1): Builder => $this->applyFilters($query, $params, $condition, $modelClass, $depth),
+            fn (Builder $query, array $params, string $condition, $modelClass, int $depth = 1, ?OperFilterPipeline $pipeline = null): Builder => $this->applyFilters($query, $params, $condition, $modelClass, $depth, $pipeline),
             fn (): int => $this->currentDepth,
             fn (int $depth): int => $this->currentDepth = $depth,
             fn (int $count): int => $this->conditionCount += $count,

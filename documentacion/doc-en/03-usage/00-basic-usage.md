@@ -21,6 +21,46 @@ GET /api/v1/products?select=["id","name"]&relations=["category:id,name"]
 }
 ```
 
+### `and` / `or` lists that mix columns and relations (v3.2.0)
+
+Each item of an `and` / `or` list is one of:
+
+| Item | Example | Applied as |
+| --- | --- | --- |
+| Condition string | `"action\|ilike\|%login%"` | `where` / `orWhere` on the model's column |
+| Dot form on an allowed relation | `"user.email\|ilike\|%login%"`, `"user.role.name\|=\|admin"` | short for `{"user": {"and": ["email\|ilike\|%login%"]}}` |
+| Relation node | `{"user": {"or": ["email\|ilike\|%login%"]}}` | `whereHas` in an `and` list, `orWhereHas` in an `or` list |
+| Group | `{"and": ["a\|=\|1", "b\|=\|2"]}`, `{"or": [...]}` | a parenthesised group joined with the list's boolean |
+
+A relation node keeps the meaning of the top level inside: its own keys are AND-ed. Anything else in a
+list (a number, a nested list…) is a 400 that names the accepted forms.
+
+A global search that pages on the server finds a row by any of its fields, its relations' included.
+On 11 system logs (4 `http.admin.auth.login`, 4 `auth.login`, 3 `http.admin.auth.logout`, all of a user
+whose email contains `admi` and none `login`), a search for "login":
+
+| | `oper` | Rows |
+| --- | --- | --- |
+| A | `{"or": ["action\|ilike\|%login%", "ip_address\|ilike\|%login%"]}` | 8 |
+| B | `{"user": {"or": ["email\|ilike\|%admi%"]}}` | 11 |
+| C | `{"or": ["action\|ilike\|%login%", "ip_address\|ilike\|%login%"], "user": {"or": ["email\|ilike\|%login%"]}}` | **0**: list AND relation (see below) |
+| D | `{"or": ["action\|ilike\|%login%", {"user": {"or": ["email\|ilike\|%login%"]}}]}` | 8 (400 before 3.2) |
+| E | `{"or": ["action\|ilike\|%login%", "user.email\|ilike\|%login%"]}` | 8 (400 before 3.2) |
+| E | `{"or": ["action\|ilike\|%admi%", "user.email\|ilike\|%admi%"]}` | 11: found by the email |
+
+D and E produce `(action ilike ? or exists (select … from users where … and (email ilike ?) and deleted_at is null))`.
+
+> **Form C still means AND.** A relation written as a key next to `and`/`or` (`{"or": [...], "user": {...}}`)
+> is joined to the list with AND, as before 3.2. To OR a relation with columns, put it **inside** the list
+> (D or E).
+
+The same protections apply inside a list: only relations of `RELATIONS` / `getRestRelations()` (every hop
+of `user.role`), the related model's hidden and unknown columns are a 400, each relation hop and each group
+counts for `filtering.max_depth`, and every condition string, at any depth, counts for
+`filtering.max_conditions`. The dot form is a relation only when its first segment is an allowed relation:
+`nouser.email` keeps the 400 `Column 'nouser.email' does not exist on …`, and `system_logs.action` (the
+model's own table) is still its own column.
+
 ### Legacy equality filters
 
 ```json
