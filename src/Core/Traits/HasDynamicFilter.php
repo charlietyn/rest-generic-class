@@ -158,6 +158,9 @@ trait HasDynamicFilter
                             $value = $this->decodeValue($value);
                             $method = $logic === 'or' ? 'orWhere' : 'where';
 
+                            // Raw SQL takes the field quoted by the grammar, never as it came.
+                            $wrapped = $subQuery->getConnection()->getQueryGrammar()->wrap($field);
+
                             match (strtolower($operator)) {
                                 'in' => $subQuery->{$method . 'In'}($field, (array)$value),
                                 'notin', 'not in' => $subQuery->{$method . 'NotIn'}($field, (array)$value),
@@ -169,8 +172,8 @@ trait HasDynamicFilter
                                 'notdate', 'not date' => $subQuery->{$method . 'Date'}($field, '!=', $value),
                                 'regexp', 'not regexp' => $subQuery->{$method}($field, $this->regexpOperator($driver, strtolower($operator)), $value),
                                 'ilikeu' => $logic == 'or'
-                                    ? $subQuery->orWhereRaw("unaccent({$field}) ILIKE unaccent(?)", ["%$value%"])
-                                    : $subQuery->whereRaw("unaccent({$field}) ILIKE unaccent(?)", ["%$value%"]),
+                                    ? $subQuery->orWhereRaw("unaccent({$wrapped}) ILIKE unaccent(?)", ["%$value%"])
+                                    : $subQuery->whereRaw("unaccent({$wrapped}) ILIKE unaccent(?)", ["%$value%"]),
                                 default => $subQuery->{$method}($field, $operator, $value),
                             };
                         }

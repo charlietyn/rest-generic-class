@@ -8,6 +8,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * TransformData Middleware
@@ -135,7 +136,7 @@ class TransformData
 
             $formRequest->validate_request();
 
-        } catch (ValidationException $e) {
+        } catch (ValidationException|HttpExceptionInterface $e) {
             throw $e;
         } catch (\BadMethodCallException $e) {
             throw $e;

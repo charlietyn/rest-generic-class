@@ -242,19 +242,6 @@ class BaseService
         // Process nested relations with fields
         $processed = $this->processNestedRelationsWithFields($normalizedRelations);
 
-        // Validate all requested relations
-        $allowedRelations = $this->getRelationsForModel($this->modelClass);
-        foreach ($processed as $parsed) {
-            $baseRelation = $parsed['base'];
-
-            if (!in_array($baseRelation, $allowedRelations, true)) {
-                throw new HttpException(
-                    400,
-                    "Relation '{$baseRelation}' is not allowed. Allowed: " . implode(', ', $allowedRelations)
-                );
-            }
-        }
-
         // authorization.eager_relations=require_read: who may load each to-many relation.
         $processed = Authorizers::relations()
             ->filter($this->modelClass, $processed, static fn (array $parsed) => $parsed['relation']);
@@ -345,7 +332,25 @@ class BaseService
      */
     private function normalizeRelations(mixed $relations): array
     {
-        return $this->relationResolver()->normalize($relations, $this->modelClass);
+        $normalized = $this->relationResolver()->normalize($relations, $this->modelClass);
+        if ($normalized === []) {
+            return $normalized;
+        }
+
+        // Every reader of `relations` passes through here (the query, the authorization and the cache key),
+        // and all of them call the methods it names.
+        $allowed = $this->getRelationsForModel($this->modelClass);
+        foreach ($normalized as $parsed) {
+            if (!in_array($parsed['base'], $allowed, true)) {
+                throw new HttpException(
+                    400,
+                    "Relation '{$parsed['base']}' is not allowed. Allowed: " . implode(', ', $allowed)
+                );
+            }
+            $this->relationResolver()->assertPath($this->modelClass, $parsed['relation']);
+        }
+
+        return $normalized;
     }
 
     /**

@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Validator;
 use Ronu\RestGenericClass\Core\Traits\ValidatesExistenceInDatabase;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 
 /**
@@ -55,7 +56,7 @@ class BaseFormRequest extends \Illuminate\Foundation\Http\FormRequest
             $rules = include($path);
             $rules['query'] = $this->query_rules();
             if (!array_key_exists($scenario, $rules)) {
-                throw new \Exception("Scenario '$scenario' not found in validation rules.");
+                throw new HttpException(400, "Scenario '$scenario' not found in validation rules.");
             }
             return $rules[$scenario];
         }
@@ -65,7 +66,7 @@ class BaseFormRequest extends \Illuminate\Foundation\Http\FormRequest
     /**
      * Determines the current scenario for the request.
      *
-     * If the `_scenario` key is present in the request data, it is used.
+     * A scenario set by the route is used, or one the client may choose (ScenarioPolicy).
      * Otherwise, the scenario is determined based on the HTTP method.
      *
      * @return string|null The current scenario.
@@ -73,7 +74,7 @@ class BaseFormRequest extends \Illuminate\Foundation\Http\FormRequest
     public function getScenario(): ?string
     {
         if ($this->has_escenario) {
-            $scenario = array_key_exists('_scenario', $this->all()) ? $this->all()['_scenario'] : null;
+            $scenario = ScenarioPolicy::requested($this);
             if (!$scenario)
                 $scenario = $this->conditionalScenario($this->method());
             return $scenario;
@@ -139,15 +140,15 @@ class BaseFormRequest extends \Illuminate\Foundation\Http\FormRequest
     /**
      * Validates the request data.
      *
-     * If the `_specific` key is present in the request data, only the rules
-     * for the specified keys are applied. Otherwise, all rules are applied.
+     * With `_specific` only the rules of the keys that were sent are applied, where
+     * ScenarioPolicy accepts it (the validate endpoint). Otherwise, all rules are applied.
      *
      * @return void
      */
     public function validate_request(): void
     {
         $data = $this->all();
-        $specific = isset($data['_specific']);
+        $specific = isset($data['_specific']) && ScenarioPolicy::allowsSpecific($this);
         $rules = $specific ? array_intersect_key($this->rules(), $data) : $this->rules();
         // The fourth argument NAMES the attributes in the error messages. It used to receive the
         // request data, so a value became the field's name ("The 2020-01-01 is not a valid date")

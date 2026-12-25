@@ -58,6 +58,30 @@ final class ArchitectureTest extends TestCase
         }
     }
 
+    /** Raw SQL takes a field only as `$wrapped`, which comes from the grammar's wrap() (v3.2.1). */
+    public function testRawSqlOnlyInterpolatesQuotedFields(): void
+    {
+        $violations = [];
+        $seen = 0;
+        foreach ($this->coreFiles() as $relative => $path) {
+            $source = file_get_contents($path);
+            foreach (explode("\n", $source) as $i => $line) {
+                if (preg_match('/^\s*(\*|\/\/)/', $line) || !preg_match('/Raw\(|DB::raw|new Expression|ILIKE \?|unaccent\(/', $line)) {
+                    continue;
+                }
+                $seen++;
+                preg_match_all('/"[^"]*"/', $line, $strings);
+                preg_match_all('/\$(\w+)/', preg_replace('/"%\$value%"/', '', implode(' ', $strings[0])), $names);
+                if (array_diff($names[1], ['wrapped', 'negation']) !== [] || !str_contains($source, '$wrapped = ')) {
+                    $violations[] = "{$relative}:" . ($i + 1) . ' ' . trim($line);
+                }
+                $this->assertDoesNotMatchRegularExpression('/\$wrapped = (?!.*->wrap\()/', $source, $relative);
+            }
+        }
+        $this->assertGreaterThan(0, $seen);
+        $this->assertSame([], $violations, implode("\n", $violations));
+    }
+
     /** @return array<string, string> relative path => absolute path */
     private function coreFiles(): array
     {

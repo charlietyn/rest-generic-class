@@ -161,13 +161,13 @@ Ambos helpers usan el **mismo pipeline de filtrado** que `list_all()`, así que 
 | `select` | `array` o `string` | `["id","name"]` o `"id,name"` | Controla qué columnas se consultan. |
 | `columns` | `array` o `string` | `["name","email"]` o `"name,email"` | Controla qué columnas se exportan. Si se omite, usa `select` o `fillable` cuando `select="*"`. |
 | `pagination` | `object` | `{ "page": 1, "pageSize": 50 }` | Mantiene la paginación existente. Exporta solo la página solicitada salvo que uses paginación infinita. |
-| `filename` | `string` | `"users-2024-10-01.xlsx"` | Sobrescribe el nombre por defecto del archivo exportado. |
+| `filename` | `string` | `"users-2024-10-01.xlsx"` | Sobrescribe el nombre por defecto. Se limpia (v3.2.1): sin carpetas ni caracteres especiales, y con extensión `xlsx`, `xls`, `ods`, `csv` o `tsv` (`pdf` en PDF); si falta, se añade. |
 
 #### Parámetros solo para PDF
 
 | Parámetro | Tipo | Ejemplo | Qué hace |
 | --- | --- | --- | --- |
-| `template` | `string` | `"pdf"` o `"reports.users"` | Nombre de la vista Blade para renderizar el PDF. Default: `pdf`. |
+| `template` | `string` | `"pdf"` o `"reports.users"` | Nombre de la vista Blade para renderizar el PDF. Default: `pdf`. Las demás deben estar en `export.templates` (v3.2.1); si no, 400. |
 
 #### Ejemplo: exportar Excel (filtrado + columnas específicas)
 

@@ -161,13 +161,13 @@ Both export helpers use the **same filtering pipeline** as `list_all()`, so your
 | `select` | `array` or `string` | `["id","name"]` or `"id,name"` | Controls which columns are fetched in the query. |
 | `columns` | `array` or `string` | `["name","email"]` or `"name,email"` | Controls which columns are exported. If omitted, it falls back to `select`, or to model `fillable` when `select="*"`. |
 | `pagination` | `object` | `{ "page": 1, "pageSize": 50 }` | Keeps your existing pagination behavior. Exports only the requested page unless you use infinite pagination. |
-| `filename` | `string` | `"users-2024-10-01.xlsx"` | Overrides the default export filename. |
+| `filename` | `string` | `"users-2024-10-01.xlsx"` | Overrides the default file name. It is cleaned (v3.2.1): no folders or special characters, and an `xlsx`, `xls`, `ods`, `csv` or `tsv` extension (`pdf` for PDF), added when missing. |
 
 #### PDF-only parameters
 
 | Parameter | Type | Example | What it does |
 | --- | --- | --- | --- |
-| `template` | `string` | `"pdf"` or `"reports.users"` | Blade view name used to render the PDF. Defaults to `pdf`. |
+| `template` | `string` | `"pdf"` or `"reports.users"` | Blade view name used to render the PDF. Defaults to `pdf`. Any other must be listed in `export.templates` (v3.2.1), or it is a 400. |
 
 #### Example: export Excel (filtered + specific columns)
 

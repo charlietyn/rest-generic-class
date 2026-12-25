@@ -10,6 +10,7 @@ use Illuminate\Pagination\Paginator;
 use Ronu\RestGenericClass\Core\Helpers\Helper;
 use Ronu\RestGenericClass\Core\Authorization\Authorizers;
 use Ronu\RestGenericClass\Core\Exports\ModelExport;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class RelationReadCoordinator
 {
@@ -81,9 +82,7 @@ class RelationReadCoordinator
         $params = $this->parseParams($request);
         $params['select'] = ColumnGuard::selectable($query->getRelated(), $params['select']) ?? ['*'];
 
-        if (!empty($params['relations'])) {
-            $query->with(Authorizers::relations()->filter($query->getRelated(), $params['relations']));
-        }
+        $this->eagerLoad($query, $params['relations']);
 
         $related = $query->find($relatedId, $params['select']);
 
@@ -104,7 +103,7 @@ class RelationReadCoordinator
     public function exportExcel(Request $request, mixed $parentId = null): mixed
     {
         $payload = $this->exportPayload($request, $parentId);
-        $filename = $request->get('filename', 'export.xlsx');
+        $filename = ExportOptions::filename($request->get('filename'), 'export.xlsx', ExportOptions::SPREADSHEETS);
 
         return \Maatwebsite\Excel\Facades\Excel::download(
             new ModelExport($payload['data'], $payload['columns']),
@@ -114,9 +113,9 @@ class RelationReadCoordinator
 
     public function exportPdf(Request $request, mixed $parentId = null): mixed
     {
+        $template = ExportOptions::template($request->get('template'));
+        $filename = ExportOptions::filename($request->get('filename'), 'export.pdf', ['pdf']);
         $payload = $this->exportPayload($request, $parentId);
-        $template = $request->get('template', 'pdf');
-        $filename = $request->get('filename', 'export.pdf');
 
         return \Barryvdh\DomPDF\Facade\Pdf::loadView($template, [
             'data' => $payload['data'],
@@ -255,9 +254,23 @@ class RelationReadCoordinator
             $this->queryFilter->applyOrdering($query, $params['orderby']);
         }
 
-        if (!empty($params['relations'])) {
-            $query->with(Authorizers::relations()->filter($query->getRelated(), $params['relations']));
+        $this->eagerLoad($query, $params['relations']);
+    }
+
+    private function eagerLoad(Relation $query, array $relations): void
+    {
+        if ($relations === []) {
+            return;
         }
+        foreach ($relations as $key => $path) {
+            // with() also takes the names as keys: {"truncate": "user"}.
+            if (!is_int($key) || !is_string($path)) {
+                throw new HttpException(400, 'relations: expected a list of relation names.');
+            }
+            (new RelationResolver())->assertPath($query->getRelated(), $path);
+        }
+
+        $query->with(Authorizers::relations()->filter($query->getRelated(), $relations));
     }
 
     private function parseJsonParam(Request $request, string $key, ?string $alias = null): array
@@ -285,7 +298,7 @@ class RelationReadCoordinator
         }
 
         if (is_string($relations)) {
-            return json_decode($relations, true) ?? [];
+            $relations = json_decode($relations, true) ?? [];
         }
 
         return (array)$relations;

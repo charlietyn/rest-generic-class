@@ -21,6 +21,7 @@ The package publishes a single configuration file: `config/rest-generic-class.ph
 | `filtering.max_depth` | int | `5` | Maximum depth of `oper`: the root counts 1 and each relation hop and each nested `and`/`or` group adds 1 (groups too since 3.1). Beyond it: 400 "Maximum nesting depth (5) exceeded." |
 | `filtering.max_conditions` | int | `100` | Maximum number of filter conditions per request. |
 | `filtering.strict_relations` | bool | `true` | Require `const RELATIONS` on models (recommended). |
+| `filtering.max_relation_depth` | int | `5` | v3.2.1: longest path in `relations` (`a.b.c` is 3); a longer one is a 400. |
 | `filtering.allowed_operators` | array | (see config) | Informational: the filter validates against its own list (see [Basic usage](../03-usage/00-basic-usage.md#query-rules-v310)). No `exists`/`not exists` since 3.1. |
 | `filtering.validate_columns` | bool | `true` | Reserved: no effect today. |
 | `filtering.strict_column_validation` | bool | `true` | v3.1: a column the table does not have (or another table's, or an expression) is a 400 "Column '<col>' does not exist on <table>." in `oper`, `attr`/`eq`, `select` and `orderby`, relation endpoints included. `false`: it reaches the database as before. |
@@ -37,6 +38,9 @@ The package publishes a single configuration file: `config/rest-generic-class.ph
 | `validation.cache_ttl` | int | `3600` | Cache TTL in seconds for validation queries. |
 | `validation.cache_prefix` | string | `'validation'` | Prefix used for validation cache keys. |
 | `validation.connection` | string | `'db'` | Database connection name used by validation queries. |
+| `validation.client_scenarios` | array | `[]` | v3.2.1: extra `_scenario` values a client may send to a write endpoint, besides those of the action. Not needed for the ones the route sets, nor on `validate`. |
+| `validation.allow_specific` | bool | `false` | v3.2.1: `true` accepts `_specific` (validate only the keys sent) outside `validate` too. |
+| `export.templates` | array | `['pdf']` | v3.2.1: Blade views `template` may name in a PDF export. |
 
 ## Core authorization (v2.9.0)
 

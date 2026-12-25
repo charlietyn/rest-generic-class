@@ -5,6 +5,7 @@ namespace Ronu\RestGenericClass\Core\Services\Support;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOneOrMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Log;
 use Ronu\RestGenericClass\Core\Contracts\HasRestRelations;
@@ -36,6 +37,48 @@ class RelationResolver
         }
 
         return $this->autoDetect($model);
+    }
+
+    /**
+     * 400 unless every segment of `$path` (`a.b.c`, with or without `:fields`) is a relation of the model it
+     * hangs from. Eloquent resolves a segment by calling the method with that name, and forwards what the
+     * model lacks to its query builder: `devices.truncate` emptied the table. So the check comes before
+     * anything that calls the segment.
+     */
+    public function assertPath(object|string $modelClass, string $path): void
+    {
+        $model = is_string($modelClass) ? new $modelClass : $modelClass;
+        $segments = $this->parseWithFields($path)['segments'];
+        $max = (int) config('rest-generic-class.filtering.max_relation_depth', 5);
+
+        if (count($segments) > $max) {
+            throw new HttpException(400, "Maximum relation depth ({$max}) exceeded.");
+        }
+
+        foreach ($segments as $segment) {
+            if ($model === null || !in_array($segment, $this->loadableFrom($model), true)) {
+                throw new HttpException(400, "Relation '{$segment}' is not allowed.");
+            }
+            $relation = $model->{$segment}();
+            if (!$relation instanceof Relation) {
+                throw new HttpException(400, "Relation '{$segment}' is not allowed.");
+            }
+            // What hangs from a morphTo depends on each row: there is no model to check it against.
+            $model = $relation instanceof MorphTo ? null : $relation->getRelated();
+        }
+    }
+
+    /**
+     * The declared relations of a model or, for one that declares none (a third-party model such as Spatie's
+     * Role), its public methods typed as a relation: reflection only, nothing is called.
+     *
+     * @return string[]
+     */
+    private function loadableFrom(object $model): array
+    {
+        return $model instanceof HasRestRelations || defined(get_class($model) . '::RELATIONS')
+            ? $this->allowedFor($model)
+            : $this->autoDetect($model);
     }
 
     public function normalize(mixed $relations, object|string $modelClass): array
@@ -231,12 +274,13 @@ class RelationResolver
             try {
                 $reflection = new \ReflectionMethod($model, $method);
 
-                if (!$reflection->isPublic() || $reflection->isStatic() || str_starts_with($method, '_')) {
+                if (!$reflection->isPublic() || $reflection->isStatic() || str_starts_with($method, '_')
+                    || $reflection->getNumberOfRequiredParameters() > 0) {
                     continue;
                 }
 
                 $returnType = $reflection->getReturnType();
-                if (!$returnType || $returnType->isBuiltin()) {
+                if (!$returnType instanceof \ReflectionNamedType || $returnType->isBuiltin()) {
                     continue;
                 }
 

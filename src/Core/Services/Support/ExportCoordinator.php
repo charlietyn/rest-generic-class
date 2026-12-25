@@ -19,7 +19,7 @@ class ExportCoordinator
     public function exportExcel($params)
     {
         $payload = $this->payload($params);
-        $filename = $params['filename'] ?? 'excel.xlsx';
+        $filename = ExportOptions::filename($params['filename'] ?? null, 'excel.xlsx', ExportOptions::SPREADSHEETS);
 
         return \Maatwebsite\Excel\Facades\Excel::download(
             new ModelExport($payload['data'], $payload['columns']),
@@ -29,9 +29,9 @@ class ExportCoordinator
 
     public function exportPdf($params)
     {
+        $template = ExportOptions::template($params['template'] ?? null);
+        $filename = ExportOptions::filename($params['filename'] ?? null, 'pdf_file.pdf', ['pdf']);
         $payload = $this->payload($params);
-        $template = $params['template'] ?? 'pdf';
-        $filename = $params['filename'] ?? 'pdf_file.pdf';
 
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView($template, [
             'data' => $payload['data'],

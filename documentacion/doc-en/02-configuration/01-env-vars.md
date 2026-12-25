@@ -9,6 +9,8 @@ The package reads environment variables only from the configuration file. This i
 | `REST_VALIDATE_COLUMNS` | `true` | Reserved: no effect today (column validation is governed by `REST_STRICT_COLUMNS`). |
 | `REST_STRICT_COLUMNS` | `true` | v3.1: a column the table does not have is a 400 in `oper`, `attr`/`eq`, `select` and `orderby` (`filtering.strict_column_validation`). |
 | `REST_ALLOW_HIDDEN_COLUMNS` | `false` | v3.1: `true` makes hidden columns filterable and sortable again (`filtering.allow_hidden_columns`). |
+| `REST_MAX_RELATION_DEPTH` | `5` | v3.2.1: longest path in `relations` (`filtering.max_relation_depth`). |
+| `REST_ALLOW_SPECIFIC` | `false` | v3.2.1: `true` accepts `_specific` outside `validate` (`validation.allow_specific`). |
 | `REST_REJECT_INVALID_JSON` | `true` | v3.1: a structured parameter that is not valid JSON is a 400 (`filtering.reject_invalid_json`). |
 | `REST_TRANSLATE_REGEXP` | `true` | v3.1: `regexp` is translated per driver (`filtering.translate_regexp`). |
 | `REST_VALIDATION_CACHE_ENABLED` | `true` | Enable/disable caching for database validation queries (`ValidatesExistenceInDatabase` trait). |

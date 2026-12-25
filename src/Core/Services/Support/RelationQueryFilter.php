@@ -148,7 +148,8 @@ class RelationQueryFilter
                 $value = str_contains($value, '%') ? $value : "%{$value}%";
                 $method = $boolean === 'or' ? 'orWhereRaw' : 'whereRaw';
                 $negation = str_starts_with($normalizedOp, 'not') ? 'NOT ' : '';
-                $query->{$method}("{$field} {$negation}ILIKE ?", [$value]);
+                $wrapped = $query->getConnection()->getQueryGrammar()->wrap($field);
+                $query->{$method}("{$wrapped} {$negation}ILIKE ?", [$value]);
             } elseif ($boolean === 'or') {
                 $query->orWhere($field, $op, $value);
             } else {
