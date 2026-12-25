@@ -14,16 +14,16 @@ jobs:
         # The core has no permission backend: Spatie is tested by ronu/rest-permissions.
         include:
           - php: '8.2'
-            laravel: '12.69.0'
-            testbench: '10.11.*'
+            laravel: '12.78.*'
+            testbench: '10.15.*'
             phpunit: '^11.5.50'
           - php: '8.3'
             laravel: '^12.61.1'
             testbench: '^10.9'
             phpunit: '^11.5.50'
           - php: '8.3'
-            laravel: '13.30.*'
-            testbench: '11.0.*'
+            laravel: '13.49.*'
+            testbench: '11.5.*'
             phpunit: '^12.5.12'
           - php: '8.4'
             laravel: '^13.12'
@@ -58,13 +58,13 @@ jobs:
         include:
           - framework: laravel12
             php: '8.2'
-            laravel: '12.69.0'
-            testbench: '10.11.*'
+            laravel: '12.78.*'
+            testbench: '10.15.*'
             phpunit: '^11.5.50'
           - framework: laravel13
             php: '8.3'
-            laravel: '13.30.*'
-            testbench: '11.0.*'
+            laravel: '13.49.*'
+            testbench: '11.5.*'
             phpunit: '^12.5.12'
     services:
       mysql:
