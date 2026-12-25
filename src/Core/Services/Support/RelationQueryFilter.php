@@ -5,6 +5,7 @@ namespace Ronu\RestGenericClass\Core\Services\Support;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\Builder;
 use Ronu\RestGenericClass\Core\Traits\HasDynamicOrderBy;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class RelationQueryFilter
 {
@@ -53,9 +54,21 @@ class RelationQueryFilter
             return;
         }
 
+        if (array_is_list($oper)) {
+            $oper = ['and' => $oper];
+        }
+        foreach ($oper as $logic => $conditions) {
+            if (!in_array($logic, ['and', 'or'], true)) {
+                $this->reject("Unsupported logical key '{$logic}'. Only 'and' and 'or' are allowed.");
+            } elseif (!is_array($conditions)) {
+                throw new HttpException(400, "Logical operator '{$logic}' must have array value.");
+            }
+        }
+
         if (isset($oper['and'])) {
             $query->where(function ($q) use ($oper) {
                 foreach ($oper['and'] as $condition) {
+                    $this->assertText($condition);
                     $this->applySingleCondition($q, $condition, 'and');
                 }
             });
@@ -64,6 +77,7 @@ class RelationQueryFilter
         if (isset($oper['or'])) {
             $query->where(function ($q) use ($oper) {
                 foreach ($oper['or'] as $condition) {
+                    $this->assertText($condition);
                     $this->applySingleCondition($q, $condition, 'or');
                 }
             });
@@ -71,14 +85,14 @@ class RelationQueryFilter
     }
 
     /**
-     * Parse a single condition string: "field operator value".
+     * Parse a single condition string: "field operator value", or "field|operator|value" as in the main list.
      *
      * Supported operators: =, !=, <, >, <=, >=, like, not like, ilike, not ilike,
      * in, not in, between, not between, null, not null.
      */
     public function applySingleCondition($query, string $condition, string $boolean): void
     {
-        $condition = trim($condition);
+        $condition = $this->fromPipes(trim($condition));
 
         if (preg_match('/^(.+?)\s+(not\s+null|null)$/i', $condition, $m)) {
             $field = trim($m[1]);
@@ -106,6 +120,8 @@ class RelationQueryFilter
                 } else {
                     $query->whereNotBetween($field, $values, $boolean);
                 }
+            } else {
+                $this->reject("The '{$op}' operator requires exactly two values.");
             }
 
             return;
@@ -157,6 +173,45 @@ class RelationQueryFilter
             }
 
             return;
+        }
+
+        $this->reject("Invalid condition: '{$condition}'. Expected 'field operator value' or 'field|operator|value'.");
+    }
+
+    /** `price|>=|10` is `price >= 10`; anything else is left as it came. */
+    private function fromPipes(string $condition): string
+    {
+        if (!preg_match('/^([\w.]+)\|([^|]+)(?:\|(.*))?$/s', $condition, $part)) {
+            return $condition;
+        }
+
+        $operator = strtolower(trim($part[2]));
+        $operator = preg_replace('/^not[ _]?(?=(?:null|between|in|like|ilike)$)/', 'not ', $operator);
+        $known = ['=', '!=', '<', '>', '<=', '>=', 'like', 'not like', 'ilike', 'not ilike', 'in', 'not in', 'between', 'not between', 'null', 'not null'];
+        if (!in_array($operator, $known, true)) {
+            return $condition;
+        }
+
+        return rtrim("{$part[1]} {$operator} " . (str_ends_with($operator, 'null') ? '' : ($part[3] ?? '')));
+    }
+
+    private function assertText(mixed $condition): void
+    {
+        if (!is_string($condition)) {
+            throw new HttpException(400, 'oper: every condition of a relation endpoint is a text.');
+        }
+    }
+
+    /** A condition that is not understood used to be left out, and the list came back without the filter. */
+    private function reject(string $message): void
+    {
+        try {
+            $strict = (bool) config('rest-generic-class.filtering.reject_invalid_relation_filters', true);
+        } catch (\Throwable) {
+            $strict = true; // outside an application
+        }
+        if ($strict) {
+            throw new HttpException(400, $message);
         }
     }
 

@@ -34,13 +34,18 @@ The package publishes a single configuration file: `config/rest-generic-class.ph
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `validation.cache_enabled` | bool | `true` | Enable/disable caching for validation queries in the `ValidatesExistenceInDatabase` trait. |
+| `validation.cache_enabled` | bool | `false` | Enable/disable caching for validation queries in the `ValidatesExistenceInDatabase` trait. |
 | `validation.cache_ttl` | int | `3600` | Cache TTL in seconds for validation queries. |
 | `validation.cache_prefix` | string | `'validation'` | Prefix used for validation cache keys. |
 | `validation.connection` | string | `'db'` | Database connection name used by validation queries. |
 | `validation.client_scenarios` | array | `[]` | v3.2.1: extra `_scenario` values a client may send to a write endpoint, besides those of the action. Not needed for the ones the route sets, nor on `validate`. |
 | `validation.allow_specific` | bool | `false` | v3.2.1: `true` accepts `_specific` (validate only the keys sent) outside `validate` too. |
 | `export.templates` | array | `['pdf']` | v3.2.1: Blade views `template` may name in a PDF export. |
+| `filtering.max_page_size` | int\|null | `null` | v3.3: largest page a client may ask for. |
+| `filtering.reject_invalid_relation_filters` | bool | `true` | v3.3: `false` leaves out the conditions of a relation endpoint that are not understood. |
+| `strict_composite_keys` | bool | `true` | v3.3: `false` addresses a record with a composite key by its first column. |
+| `errors.expose_driver_detail` | bool | `false` | v3.3: `true` throws `DatabaseErrorParserException`, with the text of the driver, in lists. |
+| `export.escape_formulas` | bool | `true` | v3.3: `false` exports text that starts with `=`, `+`, `-` or `@` as it is. |
 
 ## Core authorization (v2.9.0)
 

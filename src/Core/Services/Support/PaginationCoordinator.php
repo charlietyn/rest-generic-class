@@ -16,7 +16,7 @@ class PaginationCoordinator
     {
         $pagination = $this->normalize($pagination);
         $currentPage = $pagination['page'] ?? 1;
-        $pageSize = $pagination['pageSize'] ?? ($pagination['pagesize'] ?? null);
+        $pageSize = PageSize::from($pagination, $this->model->getPerPage());
 
         Paginator::currentPageResolver(function () use ($currentPage) {
             return $currentPage;
@@ -28,10 +28,7 @@ class PaginationCoordinator
     public function process(mixed $params, $query): mixed
     {
         $pagination = $this->normalize($params['pagination']);
-        $paginationLower = array_change_key_case($pagination);
-        $pageSize = array_key_exists('pagesize', $paginationLower)
-            ? $paginationLower['pagesize']
-            : $this->model->getPerPage();
+        $pageSize = PageSize::from($pagination, $this->model->getPerPage());
 
         if (!isset($pagination['infinity']) || $pagination['infinity'] !== true) {
             return $this->paginate($query, $pagination);

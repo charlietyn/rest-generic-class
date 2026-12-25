@@ -34,13 +34,18 @@ El paquete publica un único archivo de configuración: `config/rest-generic-cla
 
 | Clave | Tipo | Default | Descripción |
 | --- | --- | --- | --- |
-| `validation.cache_enabled` | bool | `true` | Activa/desactiva el caché de las queries de validación en el trait `ValidatesExistenceInDatabase`. |
+| `validation.cache_enabled` | bool | `false` | Activa/desactiva el caché de las queries de validación en el trait `ValidatesExistenceInDatabase`. |
 | `validation.cache_ttl` | int | `3600` | TTL del caché en segundos para queries de validación. |
 | `validation.cache_prefix` | string | `'validation'` | Prefijo usado para las claves de caché de validación. |
 | `validation.connection` | string | `'db'` | Nombre de la conexión de BD usada por las queries de validación. |
 | `validation.client_scenarios` | array | `[]` | v3.2.1: valores extra de `_scenario` que un cliente puede enviar a un endpoint que escribe, además de los de la propia acción. No hace falta para los que fija la ruta ni en `validate`. |
 | `validation.allow_specific` | bool | `false` | v3.2.1: `true` acepta `_specific` (validar solo las claves enviadas) también fuera de `validate`. |
 | `export.templates` | array | `['pdf']` | v3.2.1: vistas Blade que admite `template` al exportar a PDF. |
+| `filtering.max_page_size` | int\|null | `null` | v3.3: página más grande que puede pedir un cliente. |
+| `filtering.reject_invalid_relation_filters` | bool | `true` | v3.3: `false` omite las condiciones de un endpoint de relación que no se entienden. |
+| `strict_composite_keys` | bool | `true` | v3.3: `false` busca un registro con clave compuesta por su primera columna. |
+| `errors.expose_driver_detail` | bool | `false` | v3.3: `true` lanza `DatabaseErrorParserException`, con el texto del driver, en las listas. |
+| `export.escape_formulas` | bool | `true` | v3.3: `false` exporta tal cual el texto que empieza por `=`, `+`, `-` o `@`. |
 
 ## Autorización del núcleo (v2.9.0)
 

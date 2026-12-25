@@ -12,6 +12,7 @@ use Ronu\RestGenericClass\Core\Authorization\RoleFieldWriteAuthorizer;
 use Ronu\RestGenericClass\Core\Contracts\Authorization\AuthorizationContext;
 use Ronu\RestGenericClass\Core\Contracts\Authorization\FieldWriteAuthorizer;
 use Ronu\RestGenericClass\Core\Contracts\Authorization\RelationAuthorizer;
+use Ronu\RestGenericClass\Core\Validation\DatabaseExistenceChecker;
 
 class RestGenericClassServiceProvider extends ServiceProvider
 {
@@ -24,6 +25,7 @@ class RestGenericClassServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->assertAuthorizationContextWhenRequired();
+        $this->forgetValidationCacheOnWrites();
 
         $this->publishes([
             $this->configPath() => config_path('rest-generic-class.php'),
@@ -65,6 +67,26 @@ class RestGenericClassServiceProvider extends ServiceProvider
         }
         if ($this->app->make(AuthorizationContext::class) instanceof NullAuthorizationContext) {
             throw MissingAuthorizationContextException::forEagerRelations();
+        }
+    }
+
+    /**
+     * With the validation cache on, a record written through Eloquent must be seen by the next `exists` rule.
+     * After the commit: until then the other requests still read, and could cache, the old rows.
+     */
+    private function forgetValidationCacheOnWrites(): void
+    {
+        if (!config('rest-generic-class.validation.cache_enabled', false)) {
+            return;
+        }
+        $checker = new DatabaseExistenceChecker(cacheKeyPrefix: (string) config('rest-generic-class.validation.cache_prefix', 'validation'));
+        $forget = function (string $event, array $payload) use ($checker): void {
+            $model = $payload[0];
+            $clear = fn () => rescue(fn () => $checker->clearValidationCache($model->getTable()));
+            $model->getConnection()->transactionLevel() > 0 ? $model->getConnection()->afterCommit($clear) : $clear();
+        };
+        foreach (['saved', 'deleted', 'restored'] as $event) {
+            $this->app['events']->listen("eloquent.{$event}: *", $forget);
         }
     }
 

@@ -84,7 +84,7 @@ class RelationReadCoordinator
 
         $this->eagerLoad($query, $params['relations']);
 
-        $related = $query->find($relatedId, $params['select']);
+        $related = CompositeKey::find($query, $relatedId, $params['select']);
 
         if (!$related) {
             return response()->json(
@@ -166,10 +166,7 @@ class RelationReadCoordinator
     public function processPagination(array $params, $query): mixed
     {
         $pagination = $this->normalizeArray($params['pagination'] ?? [], 'pagination');
-        $paginationLower = array_change_key_case($pagination);
-        $pageSize = array_key_exists('pagesize', $paginationLower)
-            ? $paginationLower['pagesize']
-            : ($this->defaultPerPage)();
+        $pageSize = PageSize::from($pagination, ($this->defaultPerPage)());
         $select = $params['select'] ?? ['*'];
 
         if (!isset($pagination['infinity']) || $pagination['infinity'] !== true) {
@@ -234,7 +231,7 @@ class RelationReadCoordinator
     private function paginate($query, array $pagination, array $select): LengthAwarePaginator
     {
         $currentPage = $pagination['page'] ?? 1;
-        $pageSize = $pagination['pageSize'] ?? ($pagination['pagesize'] ?? null);
+        $pageSize = PageSize::from($pagination, $query->getModel()->getPerPage());
 
         Paginator::currentPageResolver(function () use ($currentPage) {
             return $currentPage;

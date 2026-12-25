@@ -74,6 +74,7 @@ class RelationMutationCoordinator
             $relationship = $parent->{$config['relationship']}();
 
             if ($bulk) {
+                CompositeKey::assertSingle($relationship->getModel(), 'bulk update');
                 $ids = array_filter(array_column($data, 'id'));
                 $relatedEntities = $relationship->find($ids)->keyBy('id');
 
@@ -113,7 +114,7 @@ class RelationMutationCoordinator
                 return array_merge(['success' => empty($notFoundIds)], $results);
             }
 
-            $related = $relationship->find($relatedId);
+            $related = CompositeKey::find($relationship, $relatedId);
             if (!$related) {
                 return response()->json(
                     ($this->buildNotFoundError)(
@@ -151,6 +152,7 @@ class RelationMutationCoordinator
             $relationship = $parent->{$config['relationship']}();
 
             if ($bulk) {
+                CompositeKey::assertSingle($relationship->getModel(), 'bulk delete');
                 if ($isM2M) {
                     $relatedKeyPlural = $config['relatedKey'] . 's';
                     if (isset($data[$relatedKeyPlural])) {
@@ -191,7 +193,7 @@ class RelationMutationCoordinator
                 return array_merge(['success' => empty($notFoundIds)], $results);
             }
 
-            $related = $relationship->find($relatedId);
+            $related = CompositeKey::find($relationship, $relatedId);
             if (!$related) {
                 return response()->json(
                     ($this->buildNotFoundError)(

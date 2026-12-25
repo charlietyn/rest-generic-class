@@ -43,7 +43,7 @@ All properties are initialized from the `rest-generic-class.validation` configur
 | Property | Type | Config key | Env variable | Default | Description |
 |---|---|---|---|---|---|
 | `$validationCacheTtl` | `int` | `validation.cache_ttl` | `REST_VALIDATION_CACHE_TTL` | `3600` | Cache TTL in seconds |
-| `$enableValidationCache` | `bool` | `validation.cache_enabled` | `REST_VALIDATION_CACHE_ENABLED` | `true` | Enable/disable validation cache |
+| `$enableValidationCache` | `bool` | `validation.cache_enabled` | `REST_VALIDATION_CACHE_ENABLED` | `false` | Enable/disable validation cache |
 | `$cacheKeyPrefix` | `string` | `validation.cache_prefix` | `REST_VALIDATION_CACHE_PREFIX` | `'validation'` | Cache key prefix |
 | `$connection` | `string` | `validation.connection` | `REST_VALIDATION_CONNECTION` | `'db'` | Database connection name |
 
@@ -842,8 +842,8 @@ For more descriptive messages, use `getMissingIds()` or `getMissingIdsMessage()`
 
 | Rule | Cache strategy | When cache is NOT used |
 |---|---|---|
-| `IdsExistInTable` | Full table pluck cached | When `enableValidationCache = false` |
-| `IdsExistNotDelete` | Non-deleted IDs cached | Same |
+| `IdsExistInTable` | The ids asked for | Unless `enableValidationCache = true` (off by default since v3.3) |
+| `IdsExistNotDelete` | The ids asked for | Same |
 | `IdsExistWithAnyStatus` | Cached per status combination | Same |
 | `IdsExistWithDateRange` | **No cache** (dynamic range) | Always direct query |
 | `IdsWithCustomQuery` | **No cache** (arbitrary logic) | Always direct query |

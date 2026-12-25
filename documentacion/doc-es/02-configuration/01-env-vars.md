@@ -11,9 +11,14 @@ El paquete lee variables de entorno unicamente desde el archivo de configuracion
 | `REST_ALLOW_HIDDEN_COLUMNS` | `false` | v3.1: `true` vuelve a permitir filtrar y ordenar por columnas ocultas (`filtering.allow_hidden_columns`). |
 | `REST_MAX_RELATION_DEPTH` | `5` | v3.2.1: tramos máximos de una ruta de `relations` (`filtering.max_relation_depth`). |
 | `REST_ALLOW_SPECIFIC` | `false` | v3.2.1: `true` acepta `_specific` fuera de `validate` (`validation.allow_specific`). |
+| `REST_MAX_PAGE_SIZE` | `null` | v3.3: página más grande que puede pedir un cliente. |
+| `REST_REJECT_INVALID_RELATION_FILTERS` | `true` | v3.3: `false` omite las condiciones de un endpoint de relación que no se entienden. |
+| `REST_STRICT_COMPOSITE_KEYS` | `true` | v3.3: `false` busca un registro con clave compuesta por su primera columna. |
+| `REST_EXPOSE_DRIVER_DETAIL` | `false` | v3.3: `true` lanza `DatabaseErrorParserException`, con el texto del driver, en las listas. |
+| `REST_EXPORT_ESCAPE_FORMULAS` | `true` | v3.3: `false` exporta tal cual el texto que empieza por `=`, `+`, `-` o `@`. |
 | `REST_REJECT_INVALID_JSON` | `true` | v3.1: un parámetro estructurado con JSON inválido es un 400 (`filtering.reject_invalid_json`). |
 | `REST_TRANSLATE_REGEXP` | `true` | v3.1: `regexp` se traduce por driver (`filtering.translate_regexp`). |
-| `REST_VALIDATION_CACHE_ENABLED` | `true` | Activa/desactiva el cache de queries de validacion de BD (trait `ValidatesExistenceInDatabase`). |
+| `REST_VALIDATION_CACHE_ENABLED` | `false` | Activa/desactiva el cache de queries de validacion de BD (trait `ValidatesExistenceInDatabase`). |
 | `REST_VALIDATION_CACHE_TTL` | `3600` | TTL del cache en segundos para queries de validacion. |
 | `REST_VALIDATION_CACHE_PREFIX` | `'validation'` | Prefijo para las claves de cache de validacion. |
 | `REST_VALIDATION_CONNECTION` | `'db'` | Nombre de la conexion de BD usada por las queries de validacion. |

@@ -4,6 +4,7 @@ namespace Ronu\RestGenericClass\Core\Exports;
 
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 
 /**
  * Generic Excel export class for any dataset.
@@ -22,7 +23,7 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
  *   // → headings row:  id | name | city
  *   // → data rows:      1 | John | Madrid
  */
-class ModelExport implements FromArray, WithHeadings
+class ModelExport implements FromArray, WithHeadings, WithStrictNullComparison
 {
     public function __construct(
         private readonly array $data,
@@ -41,7 +42,7 @@ class ModelExport implements FromArray, WithHeadings
     {
         return array_map(function (mixed $row): array {
             $row = $this->normalizeRow($row);
-            return array_map(fn(string $col) => $row[$col] ?? null, $this->columns);
+            return array_map(fn(string $col) => self::cell($row[$col] ?? null), $this->columns);
         }, $this->data);
     }
 
@@ -71,6 +72,19 @@ class ModelExport implements FromArray, WithHeadings
      */
     public function headings(): array
     {
-        return $this->columns;
+        return array_map(self::cell(...), $this->columns);
+    }
+
+    /**
+     * A text that a spreadsheet would run as a formula is stored as text, with a leading apostrophe. Numbers,
+     * also negative ones written as text, stay as they are.
+     */
+    private static function cell(mixed $value): mixed
+    {
+        if (!is_string($value) || $value === '' || is_numeric($value) || !str_contains("=+-@\t\r", $value[0])) {
+            return $value;
+        }
+
+        return config('rest-generic-class.export.escape_formulas', true) ? "'" . $value : $value;
     }
 }

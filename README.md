@@ -6,6 +6,10 @@
 [![Laravel](https://img.shields.io/badge/Laravel-12.x%20%7C%2013.x-FF2D20?style=flat-square&logo=laravel)](https://laravel.com)
 [![License](https://img.shields.io/packagist/l/ronu/rest-generic-class.svg?style=flat-square)](LICENSE.md)
 
+## v3.3.0 — Corrections: composite keys, `exists` rules, transactions, filters and exports
+
+An `exists` rule with a list needs **every** id to exist, not one, and only reads those ids; a record with a composite primary key is addressed by its whole key (`/prices/1,EUR`), where the first column alone used to update or delete every row that shares it; a write that fails is always rolled back, on the connection of its model; a relation filter that is not understood is a 400 instead of an unfiltered list; `attach` answers ids; lists give the same answer to a database error as the other endpoints; and Excel exports never carry formulas. **Some answers change**: see the [upgrade guide](docs/UPGRADE-3.3.md), with the switches that keep the previous ones.
+
 ## v3.2.1 — Security fixes, and relation writes work again
 
 **Upgrade as soon as possible: every earlier version is affected.** `relations` only accepts relations, at every level; `ilike`, `not ilike` and `ilikeu` quote the field name; and the client can no longer switch the validation off with `_scenario` or `_specific`, change the `_relation` of a route, or render any Blade view as a PDF. Creating, updating and deleting through a relation, `attach`, `detach`, `sync`, `toggle` and `updatePivot` answered 500 since 2.3.3 and work again: **check the permissions and rules of those routes before deploying**. See the [upgrade guide](docs/UPGRADE-3.2.1.md).
@@ -197,7 +201,7 @@ Environment variables:
 - `REST_CACHE_STORE` (default: `CACHE_STORE`; supports `redis`, `database`, `file`, `memcached`, etc.)
 - `REST_CACHE_TTL` (default: `60` seconds)
 - `REST_CACHE_TTL_LIST` / `REST_CACHE_TTL_ONE`
-- `REST_VALIDATION_CACHE_ENABLED` (default: `true`)
+- `REST_VALIDATION_CACHE_ENABLED` (default: `false`)
 - `REST_VALIDATION_CACHE_TTL` (default: `3600` seconds)
 - `REST_VALIDATION_CACHE_PREFIX` (default: `validation`)
 - `REST_VALIDATION_CONNECTION` (default: `db`)

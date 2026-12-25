@@ -43,7 +43,7 @@ Todas las propiedades se inicializan desde la sección de configuración `rest-g
 | Propiedad | Tipo | Clave de config | Variable de entorno | Default | Descripción |
 |---|---|---|---|---|---|
 | `$validationCacheTtl` | `int` | `validation.cache_ttl` | `REST_VALIDATION_CACHE_TTL` | `3600` | TTL del caché en segundos |
-| `$enableValidationCache` | `bool` | `validation.cache_enabled` | `REST_VALIDATION_CACHE_ENABLED` | `true` | Activa/desactiva caché de validación |
+| `$enableValidationCache` | `bool` | `validation.cache_enabled` | `REST_VALIDATION_CACHE_ENABLED` | `false` | Activa/desactiva caché de validación |
 | `$cacheKeyPrefix` | `string` | `validation.cache_prefix` | `REST_VALIDATION_CACHE_PREFIX` | `'validation'` | Prefijo de las claves de caché |
 | `$connection` | `string` | `validation.connection` | `REST_VALIDATION_CONNECTION` | `'db'` | Nombre de la conexión de BD |
 
@@ -844,8 +844,8 @@ Para mensajes más descriptivos, usa `getMissingIds()` o `getMissingIdsMessage()
 
 | Regla | Estrategia de caché | Cuándo NO usa caché |
 |---|---|---|
-| `IdsExistInTable` | Caché de la tabla completa (pluck) | Cuando `enableValidationCache = false` |
-| `IdsExistNotDelete` | Caché de IDs no eliminados | Ídem |
+| `IdsExistInTable` | Los ids pedidos | Salvo con `enableValidationCache = true` (desactivada por defecto desde v3.3) |
+| `IdsExistNotDelete` | Los ids pedidos | Ídem |
 | `IdsExistWithAnyStatus` | Caché por combinación de statuses | Ídem |
 | `IdsExistWithDateRange` | **Sin caché** (rango dinámico) | Siempre query directa |
 | `IdsWithCustomQuery` | **Sin caché** (lógica arbitraria) | Siempre query directa |

@@ -7,6 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Log;
+use Ronu\RestGenericClass\Core\Services\Support\CompositeKey;
 use Ronu\RestGenericClass\Core\Services\Support\PivotMutationCoordinator;
 use Ronu\RestGenericClass\Core\Services\Support\RelationMutationCoordinator;
 use Ronu\RestGenericClass\Core\Services\Support\RelationQueryFilter;
@@ -219,7 +220,7 @@ trait ManagesRelations
     {
         if ($parentId !== null) {
             $parentModel = new $config['parentModel'];
-            $parent = $parentModel->find($parentId);
+            $parent = CompositeKey::find($parentModel->newQuery(), $parentId);
 
             if (!$parent) {
                 throw new NotFoundHttpException(
