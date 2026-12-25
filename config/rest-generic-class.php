@@ -18,6 +18,8 @@ return [
         'max_depth' => 5,
         'max_conditions' => 100,
         'strict_relations' => true,
+        // Longest path in ?relations= (a.b.c is 3); a longer one is a 400.
+        'max_relation_depth' => (int) env('REST_MAX_RELATION_DEPTH', 5),
         'allowed_operators' => ['=', '!=', '<', '>', '<=', '>=', 'like', 'not like',
             'ilike', 'not ilike', 'in', 'not in', 'between',
             'not between', 'null', 'not null', 'date', 'not date'],
@@ -46,6 +48,17 @@ return [
         'cache_ttl' => (int)env('REST_VALIDATION_CACHE_TTL', 3600),
         'cache_prefix' => env('REST_VALIDATION_CACHE_PREFIX', 'validation'),
         'connection' => env('REST_VALIDATION_CONNECTION', 'db'),
+        // Extra `_scenario` values a client may send on a write endpoint, besides the ones of the action itself
+        // (store: create, bulk_create; update: update; attachRelation: attach, bulk_attach, sync, toggle; ...).
+        // Not needed for a scenario set by the route (inject:_scenario=...) nor on the validate endpoint.
+        'client_scenarios' => [],
+        // `_specific` validates only the keys that were sent. false: only the validate endpoint accepts it.
+        'allow_specific' => env('REST_ALLOW_SPECIFIC', false),
+    ],
+
+    'export' => [
+        // Blade views that `template` may name in a PDF export; any other one is a 400.
+        'templates' => ['pdf'],
     ],
 
     'cache' => [

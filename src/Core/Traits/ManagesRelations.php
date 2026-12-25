@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Log;
 use Ronu\RestGenericClass\Core\Services\Support\PivotMutationCoordinator;
 use Ronu\RestGenericClass\Core\Services\Support\RelationMutationCoordinator;
 use Ronu\RestGenericClass\Core\Services\Support\RelationQueryFilter;
@@ -236,6 +237,93 @@ trait ManagesRelations
         }
 
         return $user;
+    }
+
+    // --------------------------------------------------------------
+    //  Mutation helpers (lost in 2.3.3, restored in 3.2.1)
+    // --------------------------------------------------------------
+
+    /**
+     * Resolve the parent entity and the related id: with a single route parameter in a non-bulk request it is
+     * the related one, and the parent is the authenticated user.
+     */
+    protected function resolveMutationParentAndRelatedId(
+        array $config,
+        bool $bulk,
+        mixed $parentIdOrRelatedId,
+        mixed $relatedId
+    ): array {
+        if ($bulk) {
+            return [$this->resolveParentEntity($config, $parentIdOrRelatedId), null];
+        }
+
+        if ($relatedId === null) {
+            return [$this->resolveParentEntity($config, null), $parentIdOrRelatedId];
+        }
+
+        return [$this->resolveParentEntity($config, $parentIdOrRelatedId), $relatedId];
+    }
+
+    /**
+     * The data of the mutation: what the body carries under one of the configured `dataKey`s, or else the
+     * whole body.
+     */
+    protected function extractMutationData(Request $request, array $config): array
+    {
+        $params = count($request->all()) != 0
+            ? $request->all()
+            : (json_decode($request->getContent(), true) ?? []);
+
+        foreach ((array) ($config['mutation']['dataKey'] ?? []) as $key) {
+            if (isset($params[$key])) {
+                if (!is_array($params[$key])) {
+                    throw new BadRequestHttpException("{$key}: expected an object or a list.");
+                }
+                return $params[$key];
+            }
+        }
+
+        unset($params['_relation'], $params['_scenario'], $params['_specific']);
+
+        // TransformData merges the route parameters into the body for the validation rules. They say which
+        // record, not what to write: in a pivot table they became columns that do not exist.
+        foreach (array_keys($request->route()?->parameters() ?? []) as $parameter) {
+            if ($parameter !== ($config['relatedKey'] ?? null)) {
+                unset($params[$parameter]);
+            }
+        }
+
+        return $params;
+    }
+
+    /**
+     * Run a mutation in a transaction on the connection it writes to: Eloquent creates the related rows, and
+     * writes the pivot ones, on the connection of the related model.
+     */
+    protected function executeMutation(Request $request, callable $operation, int $status = 200): JsonResponse
+    {
+        $relation = $request->get('_relation');
+        $connection = (new ($this->resolveRelationConfig($relation)['relatedModel']))->getConnection();
+
+        try {
+            $result = $connection->transaction(fn () => $operation());
+        } catch (\Throwable $e) {
+            Log::channel('rest-generic-class')->error("Relation mutation failed on {$relation} relation", [
+                'controller' => static::class,
+                'scenario' => $request->get('_scenario'),
+                'exception' => $e,
+            ]);
+            throw $e;
+        }
+
+        return $result instanceof JsonResponse ? $result : response()->json($result, $status);
+    }
+
+    protected function isBulkScenario(Request $request): bool
+    {
+        $scenario = $request->get('_scenario');
+
+        return is_string($scenario) && str_contains($scenario, 'bulk');
     }
 
     /**

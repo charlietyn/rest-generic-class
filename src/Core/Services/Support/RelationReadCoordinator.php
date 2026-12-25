@@ -103,7 +103,7 @@ class RelationReadCoordinator
     public function exportExcel(Request $request, mixed $parentId = null): mixed
     {
         $payload = $this->exportPayload($request, $parentId);
-        $filename = $request->get('filename', 'export.xlsx');
+        $filename = ExportOptions::filename($request->get('filename'), 'export.xlsx', ExportOptions::SPREADSHEETS);
 
         return \Maatwebsite\Excel\Facades\Excel::download(
             new ModelExport($payload['data'], $payload['columns']),
@@ -113,9 +113,9 @@ class RelationReadCoordinator
 
     public function exportPdf(Request $request, mixed $parentId = null): mixed
     {
+        $template = ExportOptions::template($request->get('template'));
+        $filename = ExportOptions::filename($request->get('filename'), 'export.pdf', ['pdf']);
         $payload = $this->exportPayload($request, $parentId);
-        $template = $request->get('template', 'pdf');
-        $filename = $request->get('filename', 'export.pdf');
 
         return \Barryvdh\DomPDF\Facade\Pdf::loadView($template, [
             'data' => $payload['data'],

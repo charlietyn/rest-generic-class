@@ -15,6 +15,8 @@ use Illuminate\Http\Request;
  *   - ns=_meta     → prefix all keys with "_meta."
  *   - force        → overwrite existing request values
  *
+ * `_relation` and `_scenario` always overwrite: they say what the endpoint is, so the client has no say.
+ *
  * Value casting:
  *   - "true"/"false" → boolean
  *   - "null"         → null
@@ -24,6 +26,8 @@ use Illuminate\Http\Request;
  */
 class InjectRequestParams
 {
+    private const ROUTE_ONLY = ['_relation', '_scenario'];
+
     public function handle(Request $request, Closure $next, string ...$pairs)
     {
         $force = false;
@@ -81,7 +85,7 @@ class InjectRequestParams
 
             $finalKey = $ns.$key;
 
-            if ($force) {
+            if ($force || in_array($finalKey, self::ROUTE_ONLY, true)) {
                 // force merge (overwrite)
                 $request->merge([$finalKey => $casted]);
                 $injected[$finalKey] = $casted;
