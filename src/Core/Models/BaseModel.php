@@ -17,6 +17,7 @@ use Ronu\RestGenericClass\Core\Contracts\HasRestRelations;
 use Ronu\RestGenericClass\Core\Contracts\HasRestSoftDeletes;
 use Ronu\RestGenericClass\Core\Extension\Eloquent\Relations\MongoBelongTo;
 use Ronu\RestGenericClass\Core\Extension\Eloquent\Relations\MongoHasMany;
+use Ronu\RestGenericClass\Core\Services\Support\CompositeKey;
 
 class BaseModel extends Model implements HasRestCache, HasRestFieldPermissions, HasRestRelations, HasRestSoftDeletes
 {
@@ -178,6 +179,44 @@ class BaseModel extends Model implements HasRestCache, HasRestFieldPermissions, 
     public function getPrimaryKey(): string
     {
         return $this->primaryKey;
+    }
+
+    /**
+     * Every column of a composite primary key; empty for a single one. Read from the database, or from
+     * `const COMPOSITE_KEY` on a model that declares it.
+     *
+     * @return list<string>
+     */
+    public function getCompositeKey(): array
+    {
+        return CompositeKey::columns($this);
+    }
+
+    /** With a composite key, the first column alone would write, or delete, every row that shares it. */
+    protected function setKeysForSaveQuery($query)
+    {
+        return $this->wholeKey(parent::setKeysForSaveQuery($query));
+    }
+
+    protected function setKeysForSelectQuery($query)
+    {
+        return $this->wholeKey(parent::setKeysForSelectQuery($query));
+    }
+
+    private function wholeKey($query)
+    {
+        foreach ($this->getCompositeKey() as $column) {
+            if ($column === $this->getKeyName()) {
+                continue;
+            }
+            $value = $this->original[$column] ?? $this->attributes[$column] ?? null;
+            if ($value === null) {
+                throw new \LogicException(static::class . " has a composite key: load '{$column}' before saving or deleting it.");
+            }
+            $query->where($column, '=', $value);
+        }
+
+        return $query;
     }
 
     public function getFieldKeyUpdate(): string|int|null

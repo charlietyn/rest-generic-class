@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class PivotMutationCoordinator
 {
@@ -88,6 +89,7 @@ class PivotMutationCoordinator
 
         $bulk = ($this->isBulkScenario)($request);
         $relatedKey = $config['relatedKey'];
+        $allowedPivotCols = $config['mutation']['pivotColumns'] ?? [];
 
         [$parent, $relatedId] = ($this->resolveMutationParentAndRelatedId)(
             $config,
@@ -98,122 +100,107 @@ class PivotMutationCoordinator
 
         $data = ($this->extractData)($request, $config);
 
-        return ($this->executeMutation)($request, function () use ($parent, $config, $data, $bulk, $relatedId, $relatedKey) {
-            $relationship = $parent->{$config['relationship']}();
+        return ($this->executeMutation)($request, function () use ($parent, $config, $data, $bulk, $relatedId, $relatedKey, $allowedPivotCols) {
+            // A new relation each time: `find` adds its condition to the relation it is called on, so the second
+            // record of a bulk update was looked for among the ones with the id of the first.
+            $update = function (mixed $id, array $pivotData) use ($parent, $config, $allowedPivotCols): mixed {
+                $pivotData = $this->declared($pivotData, $allowedPivotCols);
+                if ($pivotData !== []) {
+                    $parent->{$config['relationship']}()->updateExistingPivot($id, $pivotData);
+                }
+                return $parent->{$config['relationship']}()->find($id);
+            };
 
             if ($bulk) {
                 $results = [];
                 foreach ($data as $item) {
-                    $id = $item[$relatedKey] ?? $item['id'] ?? null;
-                    if ($id) {
-                        unset($item[$relatedKey], $item['id']);
-                        $relationship->updateExistingPivot($id, $item);
-                        $results[] = $relationship->find($id);
-                    }
+                    [$id, $pivotData] = $this->split($item, $relatedKey);
+                    $results[] = $update($id, $pivotData);
                 }
                 return $results;
             }
 
-            $relationship->updateExistingPivot($relatedId, $data);
-            return $relationship->find($relatedId);
+            unset($data[$relatedKey], $data['id']);
+            return $update($relatedId, $data);
         });
+    }
+
+    /** @return array{0: mixed, 1: array} the related id of an item and what it says about the pivot */
+    private function split(mixed $item, string $relatedKey): array
+    {
+        if (!is_array($item)) {
+            $id = $item;
+            $item = [];
+        } else {
+            $id = $item[$relatedKey] ?? $item['id'] ?? null;
+            unset($item[$relatedKey], $item['id']);
+        }
+        if (!is_scalar($id) || is_bool($id) || $id === '') {
+            throw new HttpException(400, "Every item needs the id of the related record in '{$relatedKey}'.");
+        }
+
+        return [$id, $item];
+    }
+
+    /** Only the pivot columns that the relation declares, if it declares any. */
+    private function declared(array $pivotData, array $allowedPivotCols): array
+    {
+        return empty($allowedPivotCols) ? $pivotData : array_intersect_key($pivotData, array_flip($allowedPivotCols));
     }
 
     private function processSingleAttach(BelongsToMany $relationship, array $data, string $relatedKey, array $allowedPivotCols = []): array
     {
-        $id = $data[$relatedKey] ?? $data['id'] ?? null;
-        $pivotData = $data;
-        unset($pivotData[$relatedKey], $pivotData['id']);
+        [$id, $pivotData] = $this->split($data, $relatedKey);
 
-        if (!empty($allowedPivotCols)) {
-            $pivotData = array_intersect_key($pivotData, array_flip($allowedPivotCols));
-        }
-
-        $relationship->attach($id, $pivotData);
+        $relationship->attach($id, $this->declared($pivotData, $allowedPivotCols));
         return ['attached' => [$id]];
     }
 
     private function processBulkAttach(BelongsToMany $relationship, array $data, string $relatedKey, array $allowedPivotCols = []): array
     {
-        $attachData = [];
-        foreach ($data as $item) {
-            if (is_array($item)) {
-                $id = $item[$relatedKey] ?? $item['id'] ?? null;
-                $pivotData = $item;
-                unset($pivotData[$relatedKey], $pivotData['id']);
+        $pivotMap = $this->buildPivotMap($data, $relatedKey, $allowedPivotCols);
 
-                if (!empty($allowedPivotCols)) {
-                    $pivotData = array_intersect_key($pivotData, array_flip($allowedPivotCols));
-                }
-
-                $attachData[$id] = $pivotData;
-            } else {
-                $attachData[] = $item;
-            }
+        // One insert for each set of columns: rows with different ones do not fit in the same statement.
+        $batches = [];
+        foreach ($pivotMap as $id => $pivotData) {
+            ksort($pivotData);
+            $batches[implode(',', array_keys($pivotData))][$id] = $pivotData;
+        }
+        foreach ($batches as $batch) {
+            $relationship->attach($batch);
         }
 
-        $relationship->attach($attachData);
-        return ['attached' => array_keys($attachData)];
+        return ['attached' => array_keys($pivotMap)];
     }
 
     private function processSyncAttach(BelongsToMany $relationship, array $data, string $relatedKey, array $allowedPivotCols = []): array
     {
-        $pivotMap = $this->buildPivotMap($data, $relatedKey, $allowedPivotCols);
-        $result = $relationship->sync($pivotMap);
+        $result = $relationship->sync($this->buildPivotMap($data, $relatedKey, $allowedPivotCols));
 
         return [
-            'attached' => $result['attached'],
-            'detached' => $result['detached'],
-            'updated' => $result['updated'],
+            'attached' => array_values($result['attached']),
+            'detached' => array_values($result['detached']),
+            'updated' => array_values($result['updated']),
         ];
     }
 
     private function processToggleAttach(BelongsToMany $relationship, array $data, string $relatedKey, array $allowedPivotCols = []): array
     {
-        $pivotMap = $this->buildPivotMap($data, $relatedKey, $allowedPivotCols);
-        $result = $relationship->toggle($pivotMap);
+        $result = $relationship->toggle($this->buildPivotMap($data, $relatedKey, $allowedPivotCols));
 
         return [
-            'attached' => $result['attached'],
-            'detached' => $result['detached'],
+            'attached' => array_values($result['attached']),
+            'detached' => array_values($result['detached']),
         ];
     }
 
+    /** @return array<int|string, array> pivot columns by related id, from a list of ids or items, or from such a map */
     private function buildPivotMap(array $data, string $relatedKey, array $allowedPivotCols = []): array
     {
-        $whitelist = !empty($allowedPivotCols) ? array_flip($allowedPivotCols) : [];
-
-        if (!array_is_list($data)) {
-            return array_map(
-                function (mixed $pivotCols) use ($whitelist): array {
-                    if (!is_array($pivotCols)) {
-                        return [];
-                    }
-
-                    return !empty($whitelist)
-                        ? array_intersect_key($pivotCols, $whitelist)
-                        : $pivotCols;
-                },
-                $data
-            );
-        }
-
         $map = [];
-        foreach ($data as $item) {
-            if (!is_array($item)) {
-                $map[$item] = [];
-                continue;
-            }
-
-            $id = $item[$relatedKey] ?? $item['id'] ?? null;
-            $pivotData = $item;
-            unset($pivotData[$relatedKey], $pivotData['id']);
-
-            if (!empty($whitelist)) {
-                $pivotData = array_intersect_key($pivotData, $whitelist);
-            }
-
-            $map[$id] = $pivotData;
+        foreach ($data as $key => $item) {
+            [$id, $pivotData] = array_is_list($data) ? $this->split($item, $relatedKey) : [$key, is_array($item) ? $item : []];
+            $map[$id] = $this->declared($pivotData, $allowedPivotCols);
         }
 
         return $map;

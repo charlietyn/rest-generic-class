@@ -57,10 +57,16 @@ class RestController extends BaseController
 
 
     /**
-     * Handle database exceptions with user-friendly messages
+     * A database error while reading. It goes on as it is, so that the application answers it like the ones of
+     * `show` and of every write. `errors.expose_driver_detail` brings back the parsed exception, which quotes the
+     * driver (table, column and value) and which a handler that does not know it answers with a 500.
      */
     protected function handleDatabaseException(\Throwable $e): DatabaseErrorParserException
     {
+        if (!config('rest-generic-class.errors.expose_driver_detail', false)) {
+            throw $e;
+        }
+
         // Parse the error
         $parsedError = DatabaseErrorParser::parse($e);
 
@@ -74,6 +80,38 @@ class RestController extends BaseController
         // Return user-friendly exception error
         return DatabaseErrorParser::toExceptionError($parsedError);
     }
+
+    /**
+     * Run a write in a transaction on the connection of the model. It is always closed: committed, or rolled
+     * back when the write throws or answers `success: false`.
+     */
+    protected function inTransaction(string $failure, string $method, callable $write, array $context = []): mixed
+    {
+        $model = is_string($this->modelClass) && $this->modelClass !== '' ? new $this->modelClass() : $this->modelClass;
+        $connection = $model instanceof \Illuminate\Database\Eloquent\Model ? $model->getConnection() : DB::connection();
+
+        $connection->beginTransaction();
+        try {
+            $result = $write();
+            if (is_array($result) && ($result['success'] ?? true) === false) {
+                $connection->rollBack();
+            } else {
+                $connection->commit();
+            }
+        } catch (\Throwable $e) {
+            $connection->rollBack();
+            Log::channel('rest-generic-class')->error($failure, [
+                'controller' => static::class,
+                'method' => $method,
+                ...$context,
+                'exception' => $e,
+            ]);
+            throw $e;
+        }
+
+        return $result;
+    }
+
     /**
      * Processes the incoming request and extracts query parameters.
      *
@@ -178,22 +216,10 @@ class RestController extends BaseController
      */
     public function store(BaseFormRequest $request): array
     {
-        DB::beginTransaction();
-        try {
+        return $this->inTransaction('Store failed', __FUNCTION__, function () use ($request) {
             $params = count($request->all()) != 0 ? $request->all() : json_decode($request->getContent(), true) ?? [];
-            $result = $this->service->create($params);
-            if ($result['success'])
-                DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            Log::channel('rest-generic-class')->error('Store failed', [
-                'controller' => static::class,
-                'method' => __FUNCTION__,
-                'exception' => $e,
-            ]);
-            throw $e;
-        }
-        return $result;
+            return $this->service->create($params);
+        });
     }
 
     /**
@@ -205,22 +231,10 @@ class RestController extends BaseController
      */
     public function update(Request $request, $id): mixed
     {
-        DB::beginTransaction();
-        try {
+        return $this->inTransaction('Update failed', __FUNCTION__, function () use ($request, $id) {
             $params = count($request->all()) != 0 ? $request->all() : json_decode($request->getContent(), true);
-            $result = $this->service->update($params, $id);
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            Log::channel('rest-generic-class')->error('Update failed', [
-                'controller' => static::class,
-                'method' => __FUNCTION__,
-                'id' => $id,
-                'exception' => $e,
-            ]);
-            throw $e;
-        }
-        return $result;
+            return $this->service->update($params, $id);
+        }, ['id' => $id]);
     }
 
     /**
@@ -231,27 +245,15 @@ class RestController extends BaseController
      */
     public function updateMultiple(Request $request): mixed
     {
-        DB::beginTransaction();
-        try {
+        return $this->inTransaction('Update multiple failed', __FUNCTION__, function () use ($request) {
             $body = $request->all();
             $entity = EntityKey::find($body, $this->modelClass::MODEL);
             if ($entity === null || !is_array($body[$entity]) || !array_is_list($body[$entity])) {
                 $keys = implode("' or '", EntityKey::candidates($this->modelClass::MODEL));
                 throw new HttpException(400, "bulk-update: the body must carry '{$keys}' with a list of records.");
             }
-            $result = $this->service->update_multiple($body[$entity]);
-            if ($result['success'])
-                DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            Log::channel('rest-generic-class')->error('Update multiple failed', [
-                'controller' => static::class,
-                'method' => __FUNCTION__,
-                'exception' => $e,
-            ]);
-            throw $e;
-        }
-        return $result;
+            return $this->service->update_multiple($body[$entity]);
+        });
     }
 
     /**
@@ -275,21 +277,9 @@ class RestController extends BaseController
      */
     public function destroy($id): array
     {
-        DB::beginTransaction();
-        try {
-            $result = $this->service->destroy($id);
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            Log::channel('rest-generic-class')->error('Destroy failed', [
-                'controller' => static::class,
-                'method' => __FUNCTION__,
-                'id' => $id,
-                'exception' => $e,
-            ]);
-            throw $e;
-        }
-        return $result;
+        return $this->inTransaction('Destroy failed', __FUNCTION__, function () use ($id) {
+            return $this->service->destroy($id);
+        }, ['id' => $id]);
     }
 
     /**
@@ -303,20 +293,9 @@ class RestController extends BaseController
         // {"ids": [...]}, {"<model>": [...]} or a bare list, like restore/force-delete: the whole body
         // used to reach Model::destroy(), so {"ids":[1,2]} was whereIn(id, [[1,2]]) and a 500.
         $ids = $this->resolveBulkIds($request);
-        DB::beginTransaction();
-        try {
-            $result = $this->service->destroybyid($ids);
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            Log::channel('rest-generic-class')->error('Delete by id failed', [
-                'controller' => static::class,
-                'method' => __FUNCTION__,
-                'exception' => $e,
-            ]);
-            throw $e;
-        }
-        return $result;
+        return $this->inTransaction('Delete by id failed', __FUNCTION__, function () use ($ids) {
+            return $this->service->destroybyid($ids);
+        });
     }
 
 
@@ -331,21 +310,9 @@ class RestController extends BaseController
      */
     public function restore($id): array
     {
-        DB::beginTransaction();
-        try {
-            $result = $this->service->restore($id);
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            Log::channel('rest-generic-class')->error('Restore failed', [
-                'controller' => static::class,
-                'method' => __FUNCTION__,
-                'id' => $id,
-                'exception' => $e,
-            ]);
-            throw $e;
-        }
-        return $result;
+        return $this->inTransaction('Restore failed', __FUNCTION__, function () use ($id) {
+            return $this->service->restore($id);
+        }, ['id' => $id]);
     }
 
     /**
@@ -360,20 +327,9 @@ class RestController extends BaseController
     public function restoreMultiple(Request $request): array
     {
         $ids = $this->resolveBulkIds($request);
-        DB::beginTransaction();
-        try {
-            $result = $this->service->restoreById($ids);
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            Log::channel('rest-generic-class')->error('Restore multiple failed', [
-                'controller' => static::class,
-                'method' => __FUNCTION__,
-                'exception' => $e,
-            ]);
-            throw $e;
-        }
-        return $result;
+        return $this->inTransaction('Restore multiple failed', __FUNCTION__, function () use ($ids) {
+            return $this->service->restoreById($ids);
+        });
     }
 
     /**
@@ -384,21 +340,9 @@ class RestController extends BaseController
      */
     public function forceDelete($id): array
     {
-        DB::beginTransaction();
-        try {
-            $result = $this->service->forceDelete($id);
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            Log::channel('rest-generic-class')->error('Force delete failed', [
-                'controller' => static::class,
-                'method' => __FUNCTION__,
-                'id' => $id,
-                'exception' => $e,
-            ]);
-            throw $e;
-        }
-        return $result;
+        return $this->inTransaction('Force delete failed', __FUNCTION__, function () use ($id) {
+            return $this->service->forceDelete($id);
+        }, ['id' => $id]);
     }
 
     /**
@@ -410,20 +354,9 @@ class RestController extends BaseController
     public function forceDeleteMultiple(Request $request): array
     {
         $ids = $this->resolveBulkIds($request);
-        DB::beginTransaction();
-        try {
-            $result = $this->service->forceDeleteById($ids);
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            Log::channel('rest-generic-class')->error('Force delete multiple failed', [
-                'controller' => static::class,
-                'method' => __FUNCTION__,
-                'exception' => $e,
-            ]);
-            throw $e;
-        }
-        return $result;
+        return $this->inTransaction('Force delete multiple failed', __FUNCTION__, function () use ($ids) {
+            return $this->service->forceDeleteById($ids);
+        });
     }
 
     /**

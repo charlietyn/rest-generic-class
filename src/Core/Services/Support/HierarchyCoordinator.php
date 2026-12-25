@@ -142,7 +142,7 @@ class HierarchyCoordinator
             $query = $query->select($params['select']);
         }
 
-        $record = $query->findOrFail($id);
+        $record = CompositeKey::findOrFail($query, $id);
 
         return $this->buildShowTree(
             $record,
@@ -693,7 +693,7 @@ class HierarchyCoordinator
         $totalRoots = count($tree);
 
         if (isset($pagination['infinity']) && $pagination['infinity'] === true) {
-            $pageSize = $pagination['pageSize'] ?? $pagination['pagesize'] ?? $this->model->getPerPage();
+            $pageSize = PageSize::from($pagination, $this->model->getPerPage());
             $cursor = $pagination['cursor'] ?? null;
 
             $startIndex = 0;
@@ -713,8 +713,8 @@ class HierarchyCoordinator
             ];
         }
 
-        $page = $pagination['page'] ?? 1;
-        $pageSize = $pagination['pageSize'] ?? $pagination['pagesize'] ?? $this->model->getPerPage();
+        $page = PageSize::page($pagination['page'] ?? 1);
+        $pageSize = PageSize::from($pagination, $this->model->getPerPage());
         $offset = ($page - 1) * $pageSize;
         $pagedRoots = array_slice($tree, $offset, $pageSize);
 

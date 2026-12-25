@@ -14,7 +14,21 @@ return [
         ],
         'query' => env('LOG_QUERY', false),
     ],
+    // A record of a table with a composite primary key is addressed by its whole key (`1,EUR`); part of it is a 400.
+    // false: the first column stands for every row that shares it, as before 3.3.
+    'strict_composite_keys' => env('REST_STRICT_COMPOSITE_KEYS', true),
+
+    'errors' => [
+        // true: a database error of a list is thrown as DatabaseErrorParserException, which quotes the driver
+        // (before 3.3). false: it is thrown as it is, like the ones of the other endpoints.
+        'expose_driver_detail' => env('REST_EXPOSE_DRIVER_DETAIL', false),
+    ],
+
     'filtering' => [
+        // Largest page a client may ask for; null, no limit.
+        'max_page_size' => env('REST_MAX_PAGE_SIZE'),
+        // A condition of a relation endpoint that is not understood is a 400. false: it is left out (before 3.3).
+        'reject_invalid_relation_filters' => env('REST_REJECT_INVALID_RELATION_FILTERS', true),
         'max_depth' => 5,
         'max_conditions' => 100,
         'strict_relations' => true,
@@ -44,7 +58,9 @@ return [
     ],
 
     'validation' => [
-        'cache_enabled' => env('REST_VALIDATION_CACHE_ENABLED', true),
+        // The ids that a rule asks for, found in the database. Writes through Eloquent refresh it; others (query
+        // builder, pivot tables, other applications) are seen when it expires.
+        'cache_enabled' => env('REST_VALIDATION_CACHE_ENABLED', false),
         'cache_ttl' => (int)env('REST_VALIDATION_CACHE_TTL', 3600),
         'cache_prefix' => env('REST_VALIDATION_CACHE_PREFIX', 'validation'),
         'connection' => env('REST_VALIDATION_CONNECTION', 'db'),
@@ -59,6 +75,8 @@ return [
     'export' => [
         // Blade views that `template` may name in a PDF export; any other one is a 400.
         'templates' => ['pdf'],
+        // A text that starts with =, +, - or @ is exported with a leading apostrophe, so no spreadsheet runs it.
+        'escape_formulas' => env('REST_EXPORT_ESCAPE_FORMULAS', true),
     ],
 
     'cache' => [

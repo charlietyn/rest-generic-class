@@ -167,6 +167,34 @@ final class RelationWritesHttpTest extends TestCase
         $this->assertSame(['1:2:'], $this->skills());
     }
 
+    /** v3.3.0: the ids, not their positions, and each row with its own columns. */
+    public function testABulkAttachAnswersTheIds(): void
+    {
+        $this->postJson('users/2/skills/bulk_attach', ['skills' => [3, ['skill_id' => 1, 'level' => 4], 2]])
+            ->assertOk()->assertExactJson(['attached' => [3, 1, 2]]);
+        $this->assertSame(['1:1:5', '2:1:4', '2:2:', '2:3:'], $this->skills());
+
+        $this->postJson('users/2/skills/sync', [2])->assertOk()->assertExactJson(['attached' => [], 'detached' => [1, 3], 'updated' => []]);
+        $this->postJson('users/2/skills/bulk_attach', ['skills' => [['level' => 1]]])->assertStatus(400);
+    }
+
+    public function testABulkPivotUpdateAnswersEveryRecord(): void
+    {
+        $this->postJson('users/1/skills/attach', ['skill_id' => 2])->assertOk();
+
+        $answer = $this->putJson('users/1/skills/bulk', ['skills' => [['skill_id' => 1, 'level' => 8], ['skill_id' => 2, 'level' => 9]]])->assertOk();
+        $this->assertSame([[1, 8], [2, 9]], array_map(fn ($r) => [$r['id'], $r['pivot']['level']], $answer->json()));
+    }
+
+    public function testOnlyTheDeclaredPivotColumnsAreUpdated(): void
+    {
+        $this->putJson('users/1/skills/1', ['level' => 9, 'user_id' => 2])->assertOk();
+        $this->putJson('users/1/skills/1', ['nope' => 1])->assertOk()->assertJsonPath('pivot.level', 9);
+        $this->putJson('users/1/skills/1', [])->assertOk();
+
+        $this->assertSame(['1:1:9'], $this->skills());
+    }
+
     public function testAScalarWhereTheDataShouldBeIsA400(): void
     {
         $this->postJson('users/1/skills/sync', ['skills' => 'all'])->assertStatus(400);
@@ -331,7 +359,7 @@ class WriteUserController extends RestController
         'relatedModel' => WriteSkill::class,
         'parentModel' => WriteUser::class,
         'relatedKey' => 'skill_id',
-        'mutation' => ['dataKey' => ['skills']],
+        'mutation' => ['dataKey' => ['skills'], 'pivotColumns' => ['level']],
     ]];
 
     public function __construct()

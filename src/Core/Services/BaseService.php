@@ -15,6 +15,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Mail;
 use Nwidart\Modules\Facades\Module;
 use Ronu\RestGenericClass\Core\Contracts\HasRestRelations;
+use Ronu\RestGenericClass\Core\Services\Support\CompositeKey;
 use Ronu\RestGenericClass\Core\Services\Support\CacheCoordinator;
 use Ronu\RestGenericClass\Core\Services\Support\ColumnGuard;
 use Ronu\RestGenericClass\Core\Services\Support\EntityKey;
@@ -678,7 +679,10 @@ class BaseService
     {
         $parent = null;
         if (isset($attributes[$this->modelClass->getPrimaryKey()]) && $scenario != 'create') {
-            $this->modelClass = $this->modelClass::find($attributes[$this->modelClass->getPrimaryKey()]);
+            $this->modelClass = CompositeKey::find(
+                $this->modelClass->newQuery(),
+                CompositeKey::columns($this->modelClass) === [] ? $attributes[$this->modelClass->getPrimaryKey()] : $attributes
+            );
             if ($this->modelClass)
                 $this->modelClass->setScenario('update');
             else {
@@ -744,7 +748,10 @@ class BaseService
     {
         $query = $this->modelClass->query();
         $fieldKeyUpdate = $this->modelClass->getFieldKeyUpdate() ?? $this->modelClass->getPrimaryKey();
-        $this->modelClass = $this->modelClass->getFieldKeyUpdate() ? $query->where([$fieldKeyUpdate => $id])->firstOrFail() : $query->findOrFail($id);
+        $byPrimaryKey = $fieldKeyUpdate === $this->modelClass->getPrimaryKey();
+        $this->modelClass = $byPrimaryKey && CompositeKey::columns($this->modelClass) !== []
+            ? CompositeKey::findOrFail($query, $id)
+            : $query->where([$fieldKeyUpdate => $id])->firstOrFail();
         $this->modelClass->setScenario("update");
         $specific = isset($attributes["_specific"]) ? $attributes["_specific"] : false;
         $this->modelClass->fill($attributes);
@@ -769,7 +776,7 @@ class BaseService
                 // It used to be a 500 "Undefined array key" (KI-BULK-UPDATE-UNVALIDATED).
                 throw new HttpException(400, "bulk-update: record {$index} has no '{$primaryKey}'.");
             }
-            $id = $item[$primaryKey];
+            $id = CompositeKey::columns($this->modelClass) === [] ? $item[$primaryKey] : $item;
             $res = $this->update($item, $id, $validate);
             $result["models"][] = $res;
             if (!$res['success'])
@@ -795,7 +802,7 @@ class BaseService
         if ($select !== null) {
             $query = $query->select($select);
         }
-        return $query->findOrFail($id);
+        return CompositeKey::findOrFail($query, $id);
     }
 
     /**
@@ -814,7 +821,7 @@ class BaseService
 
     public function destroy($id): array
     {
-        $this->modelClass = $this->modelClass->query()->findOrFail($id);
+        $this->modelClass = CompositeKey::findOrFail($this->modelClass->newQuery(), $id);
         $result = [];
         $result['success'] = true;
         $result['model'] = $this->modelClass;
@@ -830,7 +837,15 @@ class BaseService
 
     public function destroybyid($id): array
     {
-        $response = $this->modelClass::destroy($id);
+        if (CompositeKey::columns($this->modelClass) === []) {
+            $response = $this->modelClass::destroy($id);
+        } else {
+            $response = 0;
+            // One key as an object, or a list of keys.
+            foreach (is_array($id) && array_is_list($id) ? $id : [$id] as $key) {
+                $response += (int) CompositeKey::find($this->modelClass->newQuery(), $key)?->delete();
+            }
+        }
         $result['success'] = $response > 0;
         if ($result['success']) {
             $this->bumpCacheVersion();
@@ -855,7 +870,7 @@ class BaseService
             return ['success' => false, 'message' => 'Model is not soft-deletable; nothing to restore.'];
         }
 
-        $this->modelClass = $this->modelClass->newQuery()->withTrashed()->findOrFail($id);
+        $this->modelClass = CompositeKey::findOrFail($this->modelClass->newQuery()->withTrashed(), $id);
         $result = ['success' => true, 'model' => $this->modelClass];
 
         if (!$this->modelClass->trashed()) {
@@ -909,7 +924,7 @@ class BaseService
         if ($this->modelClass->isSoftDeletable()) {
             $query->withTrashed();
         }
-        $this->modelClass = $query->findOrFail($id);
+        $this->modelClass = CompositeKey::findOrFail($query, $id);
         $result = ['success' => true, 'model' => $this->modelClass];
 
         if (!$this->modelClass->forceDelete()) {

@@ -27,11 +27,11 @@ trait ValidatesExistenceInDatabase
 
     /**
      * Enable/disable caching for validation queries.
-     * Reads from config('rest-generic-class.validation.cache_enabled'), falls back to true.
+     * Reads from config('rest-generic-class.validation.cache_enabled'), falls back to false.
      *
      * @var bool
      */
-    protected bool $enableValidationCache = true;
+    protected bool $enableValidationCache = false;
 
     /**
      * Cache key prefix for validation queries.
@@ -110,12 +110,13 @@ trait ValidatesExistenceInDatabase
         }
 
         try {
-            $validIds = $this->getValidIdsFromTable($table, $column, $additionalConditions);
+            $validIds = $this->getValidIdsFromTable($table, $column, $additionalConditions, $ids);
 
             // Check if all requested IDs exist in valid IDs
-            $missingIds = array_diff($ids, $validIds);
-            $existingIds = array_intersect($ids, $validIds);
-            $success=count($ids)!==count($missingIds);
+            $missingIds = array_values(array_diff($ids, $validIds));
+            $existingIds = array_values(array_intersect($ids, $validIds));
+            // Every one: it used to be enough that one of them existed.
+            $success = $missingIds === [];
             return ['success'=>$success,'missing_ids'=>$missingIds,'existing_ids'=>$existingIds];
         } catch (\Exception $e) {
             $this->logValidationError('validateIdsExistInTable', $table, $e);
@@ -241,7 +242,7 @@ trait ValidatesExistenceInDatabase
         }
 
         try {
-            $validIds = $this->getValidIdsFromTable($table, $column, $additionalConditions);
+            $validIds = $this->getValidIdsFromTable($table, $column, $additionalConditions, $ids);
 
             return array_values(array_diff($ids, $validIds));
         } catch (\Exception $e) {
@@ -407,14 +408,16 @@ trait ValidatesExistenceInDatabase
      * @param string $table Database table name
      * @param string $column Column name to retrieve
      * @param array<string, mixed> $conditions WHERE conditions
+     * @param array<int|string>|null $ids Only look for these
      * @return array<int|string> Array of valid IDs
      */
     private function getValidIdsFromTable(
         string $table,
         string $column = 'id',
-        array $conditions = []
+        array $conditions = [],
+        ?array $ids = null
     ): array {
-        return $this->databaseExistenceChecker()->getValidIdsFromTable($table, $column, $conditions);
+        return $this->databaseExistenceChecker()->getValidIdsFromTable($table, $column, $conditions, $ids);
     }
 
     /**
