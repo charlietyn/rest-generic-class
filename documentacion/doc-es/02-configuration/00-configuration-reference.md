@@ -21,6 +21,7 @@ El paquete publica un único archivo de configuración: `config/rest-generic-cla
 | `filtering.max_depth` | int | `5` | Profundidad máxima de `oper`: la raíz cuenta 1 y cada salto de relación y cada grupo `and`/`or` anidado suma 1 (desde 3.1 también los grupos). Superarla: 400 «Maximum nesting depth (5) exceeded.» |
 | `filtering.max_conditions` | int | `100` | Número máximo de condiciones de filtro por solicitud. |
 | `filtering.strict_relations` | bool | `true` | Requiere `const RELATIONS` en los modelos (recomendado). |
+| `filtering.max_relation_depth` | int | `5` | v3.2.1: tramos máximos de una ruta de `relations` (`a.b.c` son 3); más es un 400. |
 | `filtering.allowed_operators` | array | (ver configuración) | Documental: el filtro valida contra su propia lista (ver [Uso básico](../03-usage/00-basic-usage.md#reglas-de-la-consulta-v310)). Desde 3.1 sin `exists`/`not exists`. |
 | `filtering.validate_columns` | bool | `true` | Reservada: hoy no tiene efecto. |
 | `filtering.strict_column_validation` | bool | `true` | v3.1: una columna que la tabla no tiene (o de otra tabla, o una expresión) es un 400 «Column '<col>' does not exist on <tabla>.» en `oper`, `attr`/`eq`, `select` y `orderby`, también en los endpoints de relación. `false`: llega a la base de datos como antes. |
@@ -37,6 +38,9 @@ El paquete publica un único archivo de configuración: `config/rest-generic-cla
 | `validation.cache_ttl` | int | `3600` | TTL del caché en segundos para queries de validación. |
 | `validation.cache_prefix` | string | `'validation'` | Prefijo usado para las claves de caché de validación. |
 | `validation.connection` | string | `'db'` | Nombre de la conexión de BD usada por las queries de validación. |
+| `validation.client_scenarios` | array | `[]` | v3.2.1: valores extra de `_scenario` que un cliente puede enviar a un endpoint que escribe, además de los de la propia acción. No hace falta para los que fija la ruta ni en `validate`. |
+| `validation.allow_specific` | bool | `false` | v3.2.1: `true` acepta `_specific` (validar solo las claves enviadas) también fuera de `validate`. |
+| `export.templates` | array | `['pdf']` | v3.2.1: vistas Blade que admite `template` al exportar a PDF. |
 
 ## Autorización del núcleo (v2.9.0)
 

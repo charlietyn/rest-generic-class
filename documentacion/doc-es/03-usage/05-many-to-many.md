@@ -84,6 +84,8 @@ class UserController extends Controller
 
 El parámetro de ruta `_scenario` determina el modo de operación. El middleware `inject` debe establecer `_relation` y `_scenario` en la solicitud.
 
+Lo que inyecta la ruta manda siempre (v3.2.1): un `_relation` o `_scenario` enviado por el cliente no lo cambia. Si la ruta no fija `_scenario`, el cliente solo puede enviar los de la acción (`attach`, `bulk_attach`, `sync` y `toggle` en `attachRelation`; `detach` y `bulk_detach` en `detachRelation`; `update_pivot` y `bulk_update_pivot` en `updatePivotRelation`) cuando hay un FormRequest; cualquier otro es un 400.
+
 | Escenario | Método | Verbo HTTP | Descripción |
 | --- | --- | --- | --- |
 | `attach` | `attachRelation` | POST | Vincular una entidad relacionada con datos de pivot opcionales |
@@ -358,37 +360,37 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('users/{parent_id}/addresses')->group(function () {
     // Lectura
     Route::get('/', [UserController::class, 'listRelation'])
-        ->middleware('inject:_relation,addresses');
+        ->middleware('inject:_relation=addresses');
 
     Route::get('/{relatedId}', [UserController::class, 'showRelation'])
-        ->middleware('inject:_relation,addresses');
+        ->middleware('inject:_relation=addresses');
 
     // Vincular / sincronizar / alternar
     Route::post('/', [UserController::class, 'attachRelation'])
-        ->middleware('inject:_relation,addresses,_scenario,attach');
+        ->middleware('inject:_relation=addresses,_scenario=attach');
 
     Route::post('/bulk', [UserController::class, 'attachRelation'])
-        ->middleware('inject:_relation,addresses,_scenario,bulk_attach');
+        ->middleware('inject:_relation=addresses,_scenario=bulk_attach');
 
     Route::post('/sync', [UserController::class, 'attachRelation'])
-        ->middleware('inject:_relation,addresses,_scenario,sync');
+        ->middleware('inject:_relation=addresses,_scenario=sync');
 
     Route::post('/toggle', [UserController::class, 'attachRelation'])
-        ->middleware('inject:_relation,addresses,_scenario,toggle');
+        ->middleware('inject:_relation=addresses,_scenario=toggle');
 
     // Desvincular
     Route::delete('/{relatedId}', [UserController::class, 'detachRelation'])
-        ->middleware('inject:_relation,addresses,_scenario,detach');
+        ->middleware('inject:_relation=addresses,_scenario=detach');
 
     Route::delete('/bulk', [UserController::class, 'detachRelation'])
-        ->middleware('inject:_relation,addresses,_scenario,bulk_detach');
+        ->middleware('inject:_relation=addresses,_scenario=bulk_detach');
 
     // Actualizar pivot
     Route::put('/{relatedId}/pivot', [UserController::class, 'updatePivotRelation'])
-        ->middleware('inject:_relation,addresses,_scenario,update_pivot');
+        ->middleware('inject:_relation=addresses,_scenario=update_pivot');
 
     Route::put('/pivot/bulk', [UserController::class, 'updatePivotRelation'])
-        ->middleware('inject:_relation,addresses,_scenario,bulk_update_pivot');
+        ->middleware('inject:_relation=addresses,_scenario=bulk_update_pivot');
 });
 ```
 
