@@ -19,9 +19,13 @@ use WeakMap;
  *   echoed the generated SQL — and the client's text, e.g. `name) OR (1=1`. A column qualified
  *   with another table, or an expression, is unknown too. The listing is read once per connection
  *   and table; when it cannot be read (empty), only the identifier syntax is checked.
+ * - JSON path (`meta->city`): only the column can be checked against the table, so the rest must be
+ *   made of plain keys, whatever the strictness.
  */
 class ColumnGuard
 {
+    private const JSON_PATH = '/^[A-Za-z_][\w.]*(->[\w-]+(\[\d+\])*)+$/D';
+
     /** @var WeakMap<Connection, array<string, string[]>>|null */
     private static ?WeakMap $listings = null;
 
@@ -33,6 +37,9 @@ class ColumnGuard
     public static function assertQueryable(Model $model, string $column, string $use): void
     {
         $column = trim($column);
+        if (str_contains($column, '->') && !preg_match(self::JSON_PATH, $column)) {
+            throw self::unknown($model, $column);
+        }
         if (!self::isOwn($model, $column)) {
             // Another table's column: unknown here in strict mode, else none of this model's business.
             if (self::strict()) {
