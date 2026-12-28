@@ -58,6 +58,34 @@ Opt-in `explicit_globals` (only routes marked with the `permission_global` actio
 
 Optional channel prefixes, literal route permission names, fail-closed middleware, and an effective-permission Gate. Review the [release notes and activation order](docs/release-notes-channel-authorization.md) before enabling authorization for channel-based applications.
 
+## How it works
+
+```mermaid
+flowchart LR
+    C["HTTP client"] --> RQ["Form request<br/>validation"]
+    RQ --> CT["Your controller<br/>extends RestController"]
+    CT --> SV["Your service<br/>extends BaseService"]
+    SV --> CA{"Cached?"}
+    CA -- "yes" --> OUT["JSON"]
+    CA -- "no" --> Q["Query pipeline<br/>select · oper · relations<br/>order · pagination"]
+    Q --> MD["Your model<br/>extends BaseModel"]
+    MD --> DB[("Database")]
+    DB --> OUT
+
+    classDef own fill:#d1fae5,stroke:#059669,color:#064e3b
+    classDef lib fill:#e0e7ff,stroke:#4f46e5,color:#1e1b4b
+    class CT,SV,MD own
+    class RQ,CA,Q lib
+```
+
+Only what the model declares is reachable: `RELATIONS` limits the relations a client may load or filter by, at every
+level, and `$hidden` columns are never returned, filtered or sorted by.
+
+NestJS projects have the same HTTP contract with
+[MikroORM](https://github.com/charlietyn/nest-rest-generic-mikroorm),
+[TypeORM](https://github.com/charlietyn/nest-rest-generic-typeorm) or
+[Sequelize](https://github.com/charlietyn/nest-rest-generic-sequelize).
+
 ## Requirements
 
 | Laravel | PHP | Test runtime |
@@ -313,6 +341,7 @@ Start with [Troubleshooting](documentacion/doc-en/05-quality/02-troubleshooting.
 - [Documentation index (ES)](documentacion/doc-es/index.md)
 - [Migración a Laravel 13 explicada para juniors](documentacion/doc-es/01-getting-started/03-migracion-laravel-13-para-juniors.md)
 - [Quickstart](documentacion/doc-en/01-getting-started/02-quickstart.md)
+- Upgrade guides: [3.3](docs/UPGRADE-3.3.md) · [3.2.1](docs/UPGRADE-3.2.1.md) · [3.1](docs/UPGRADE-3.1.md) · [3.0](docs/UPGRADE-3.0.md)
 - [Configuration reference](documentacion/doc-en/02-configuration/00-configuration-reference.md)
 - [Scenarios](documentacion/doc-en/03-usage/02-scenarios.md)
 
